@@ -3,13 +3,19 @@
 #
 # The container proxy is NOT in this image. The host injects it at
 # runtime, and it may not be up at all until a request comes — which
-# is why the harness touches nothing of the proxy's until `POST /run`
-# arrives: no database, no MCP, before then.
+# is why the harness touches nothing of the proxy's until the proxy
+# calls it: the install's cache at `POST /register`, the conversation
+# and the MCP session at `POST /run`.
 #
 # The image ships NO Claude Code, for licensing reasons: the harness
-# installs the latest version itself the moment it starts (the
-# package is named in src/spawn/install.rs), so a starting container
-# needs the npm registry reachable.
+# puts it in place itself when its agent is registered (see
+# src/install). The first container of the image installs the latest
+# version from npm and keeps it in the image's database; the others
+# unpack that, so only a container that installs or checks for a
+# newer version needs the npm registry reachable.
+#
+# tar and gzip, which pack and unpack the cached install, are the
+# runner image's own: Debian ships both in every install.
 #
 # Build from THIS directory. The crate takes the Diverge SDK from
 # crates.io, so the build needs the network and nothing beside this

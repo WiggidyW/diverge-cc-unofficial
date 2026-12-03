@@ -640,18 +640,13 @@
 ---
 # Claude Code agent (unofficial)
 
-An agent that runs **Claude Code**. The agent installs the latest
-version of Claude Code when its container starts, runs it for each
-run, and gives it the tools Diverge serves the agent.
-
-No version is pinned: a container runs whatever was newest when it
-started. A release of Claude Code that this agent cannot drive breaks
-the image until a new one is published.
+An agent that runs **Claude Code**. The agent puts Claude Code in
+place when it starts, runs it for each run, and gives it the tools
+Diverge serves the agent.
 
 This image is not made, endorsed or supported by Anthropic. Claude
 Code's own terms apply to you. The image does not contain Claude Code:
-the agent fetches it from the npm registry when it starts, so a
-starting container needs that registry reachable.
+the agent fetches it from the npm registry.
 
 Source: [github.com/WiggidyW/diverge-cc-unofficial](https://github.com/WiggidyW/diverge-cc-unofficial).
 
@@ -674,6 +669,25 @@ A minimal template's arguments:
   only with `thinking` on.
 - **`dependencies`**: the tool containers the agent depends on, each a
   dependency tool template.
+
+## Claude Code's version
+
+No version is pinned. The first agent of this image to start installs
+the latest Claude Code from the npm registry, and keeps the install in
+the image's database. Every other agent of the image unpacks that
+install, and downloads nothing.
+
+Once the kept install is 48 hours old, the next agent to start asks
+the registry whether there is a newer version, and installs it if
+there is. So every agent of the image runs one version, which changes
+at most that often. If the registry cannot be reached, the kept
+install is used as it is.
+
+A release of Claude Code that this agent cannot drive breaks the image
+until a new one is published.
+
+Only the install is kept. What Claude Code signs in with is the
+agent's own, and is never shared.
 
 ## Credentials
 
