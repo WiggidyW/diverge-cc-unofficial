@@ -7,7 +7,7 @@ the agent.
 
 This project is not made, endorsed or supported by Anthropic. Claude
 Code's own terms apply to you. The image does not contain Claude Code:
-the agent installs a pinned version from the npm registry when its
+the agent installs the latest version from the npm registry when its
 container starts.
 
 It began as a copy of the `cc` agent in the Diverge repository.
@@ -34,9 +34,11 @@ No argument is a credential: Claude Code logs in by itself.
 
 ## How it works
 
-- **Claude Code is installed at start.** The pinned version is in
-  `src/spawn/install.rs`. A starting container needs the npm registry
-  reachable.
+- **Claude Code is installed at start, at its latest version.** No
+  version is pinned, so a container runs whatever was newest when it
+  started, and a release this agent cannot drive breaks the image
+  until a new one is published. A starting container needs the npm
+  registry reachable.
 - **One agent, one conversation.** The conversation is kept in the
   agent's `instance` database, and a run resumes it.
 - **Chat only.** It takes text and images, and no structured decisions.

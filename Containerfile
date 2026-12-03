@@ -7,9 +7,9 @@
 # arrives: no database, no MCP, before then.
 #
 # The image ships NO Claude Code, for licensing reasons: the harness
-# installs the pinned version itself the moment it starts (the pin
-# lives in src/spawn/install.rs), so a starting container needs the
-# npm registry reachable.
+# installs the latest version itself the moment it starts (the
+# package is named in src/spawn/install.rs), so a starting container
+# needs the npm registry reachable.
 #
 # Build from THIS directory. The crate takes the Diverge SDK from
 # crates.io, so the build needs the network and nothing beside this

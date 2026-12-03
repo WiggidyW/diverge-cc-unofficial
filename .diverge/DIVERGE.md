@@ -640,9 +640,13 @@
 ---
 # Claude Code agent (unofficial)
 
-An agent that runs **Claude Code**. The agent installs a pinned
+An agent that runs **Claude Code**. The agent installs the latest
 version of Claude Code when its container starts, runs it for each
 run, and gives it the tools Diverge serves the agent.
+
+No version is pinned: a container runs whatever was newest when it
+started. A release of Claude Code that this agent cannot drive breaks
+the image until a new one is published.
 
 This image is not made, endorsed or supported by Anthropic. Claude
 Code's own terms apply to you. The image does not contain Claude Code:
