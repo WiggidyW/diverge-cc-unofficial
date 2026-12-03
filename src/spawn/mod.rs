@@ -42,7 +42,6 @@ mod content;
 mod echoes;
 mod enqueue;
 mod error;
-mod install;
 mod session_id;
 mod spawn;
 mod stdin;
@@ -50,6 +49,5 @@ mod writer;
 
 pub use content::blocks;
 pub use enqueue::{Closed, enqueue};
-pub use install::installed;
 pub use session_id::{remember, session_id};
 pub use spawn::spawn;

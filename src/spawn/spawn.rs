@@ -18,7 +18,6 @@ use crate::response;
 
 use super::echoes;
 use super::error;
-use super::install;
 use super::session_id;
 use super::stdin;
 use super::writer;
@@ -57,14 +56,14 @@ pub async fn spawn(
     impl Stream<Item = Result<AgenticLoopChunk, error::Error>> + Send,
 > {
     // Before anything: Claude Code must EXIST. The run handler has
-    // already checked with its own error body — this arm makes
+    // already waited for it with its own error body — this arm makes
     // spawning uninstalled impossible by construction, not by
     // call-site discipline.
-    if let Err(error) = install::installed().await {
-        return Err(io::Error::other(error.clone()));
+    if !crate::install::ready() {
+        return Err(io::Error::other("Claude Code is not installed"));
     }
 
-    let mut command = process::Command::new("claude");
+    let mut command = process::Command::new(crate::install::PROGRAM);
     command
         .arg("-p")
         .arg("--output-format")

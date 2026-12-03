@@ -26,11 +26,11 @@
 //!
 //! The proxy is not part of this image: the host injects it at
 //! runtime, and it may not be up at all until a request comes. So
-//! the server binds and waits — the one thing it does at startup is
-//! install Claude Code, from npm, not the proxy — and the first
-//! thing to touch the proxy is `POST /run` itself: the database,
-//! then Claude Code's own MCP client. Making the [`Client`] is no
-//! I/O.
+//! the server binds and waits, and does nothing else at startup. The
+//! first thing to touch the proxy is `POST /register`, which starts
+//! putting Claude Code in place from the image's database: see
+//! [`install`]. Then `POST /run` itself: the agent's database, then
+//! Claude Code's own MCP client. Making the [`Client`] is no I/O.
 //!
 //! # What is an error, and what is not
 //!
@@ -57,6 +57,7 @@ mod registration;
 // never read is the completeness, not dead code.
 #[allow(dead_code)]
 mod response;
+mod install;
 mod spawn;
 
 use std::convert::Infallible;
@@ -147,14 +148,10 @@ fn usage() {
 /// The server, for the container's life.
 ///
 /// Bound on the loopback: the proxy is the only thing that dials it,
-/// and the proxy is beside it. The install begins the moment the
-/// process does — requests or none — and every endpoint awaits the
-/// same memoized outcome.
+/// and the proxy is beside it. Nothing is installed until the agent
+/// is registered: the install is kept in the image's database, which
+/// is reached through the proxy.
 async fn serve() {
-    tokio::spawn(async {
-        let _ = spawn::installed().await;
-    });
-
     let app = axum::Router::new()
         .route("/register", axum::routing::post(register))
         .route("/run", axum::routing::post(run))
@@ -177,9 +174,9 @@ async fn serve() {
 /// refusal below and otherwise by the run's settlement, so the next
 /// run finds clean locks; a request that lands while a settlement
 /// is still running waits for it and is never refused); Claude Code
-/// failing to install (`500`,
-/// and the same on every endpoint, forever — a request during the
-/// install simply waits for the outcome); a message with no content, or
+/// failing to install (`500` — a request during the install simply
+/// waits for the outcome, and one after a failed install tries it
+/// again); a message with no content, or
 /// content Claude Code cannot take — audio, an image in a format the
 /// API does not read, a binary resource that is not such an image
 /// (`400`, the whole message refused; an empty one would hang the
@@ -237,7 +234,7 @@ async fn run(
             })),
         ));
     };
-    installed().await?;
+    installed(&client).await?;
 
     if request.messages.is_empty() {
         return Err((
@@ -388,8 +385,10 @@ async fn run(
 /// A value this image will not take is `400`; an agent already
 /// registered is `409`, whatever the second carries — the agent
 /// never changes. `200`, with the tools the agent depends on passed
-/// back, is the agent held.
-async fn register(Json(request): Json<register::request::Request>) -> Result<(StatusCode, Json<Response>), Refusal> {
+/// back, is the agent held. It answers at once: putting Claude Code
+/// in place starts here and goes on behind the answer, and the first
+/// run waits for it.
+async fn register(State(client): State<Arc<Client>>, Json(request): Json<register::request::Request>) -> Result<(StatusCode, Json<Response>), Refusal> {
     let agent: Agent = match serde_json::from_value(request.arguments) {
         Ok(agent) => agent,
         Err(error) => {
@@ -404,7 +403,13 @@ async fn register(Json(request): Json<register::request::Request>) -> Result<(St
     };
     let dependencies = agent.dependencies.clone();
     match registration::register(agent) {
-        Ok(()) => Ok((StatusCode::OK, Json(Response { dependencies, permissions: Vec::new() }))),
+        Ok(()) => {
+            // What it returns is the next run's to find.
+            tokio::spawn(async move {
+                let _ = install::prepared(&client).await;
+            });
+            Ok((StatusCode::OK, Json(Response { dependencies, permissions: Vec::new() })))
+        }
         Err(_) => Err((
             StatusCode::CONFLICT,
             Json(serde_json::json!({
@@ -429,8 +434,8 @@ async fn register(Json(request): Json<register::request::Request>) -> Result<(St
 /// batch written, the messages delivered, Claude Code's to take at a
 /// seam of its choosing. The install failing is the one other
 /// answer.
-async fn enqueue(Json(request): Json<enqueue::request::Request>) -> Result<StatusCode, Refusal> {
-    installed().await?;
+async fn enqueue(State(client): State<Arc<Client>>, Json(request): Json<enqueue::request::Request>) -> Result<StatusCode, Refusal> {
+    installed(&client).await?;
     if request.messages.is_empty() {
         return Err((
             StatusCode::BAD_REQUEST,
@@ -461,18 +466,12 @@ async fn enqueue(Json(request): Json<enqueue::request::Request>) -> Result<Statu
 
 /// The install gate every endpoint stands behind: waits out an
 /// in-flight install — no answer is knowable before the outcome
-/// is — and turns a failed one into the one shared error body.
-async fn installed() -> Result<(), Refusal> {
-    match spawn::installed().await {
-        Ok(()) => Ok(()),
-        Err(error) => Err((
-            StatusCode::INTERNAL_SERVER_ERROR,
-            Json(serde_json::json!({
-                "kind": "install",
-                "error": error,
-            })),
-        )),
-    }
+/// is — tries one that failed again, and turns a failure into its
+/// own error body: see [`install::prepared`].
+async fn installed(client: &Client) -> Result<(), Refusal> {
+    install::prepared(client)
+        .await
+        .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, Json(error.message())))
 }
 
 /// The run's estate: the session's files swept into the continuation
