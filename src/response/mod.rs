@@ -10,13 +10,15 @@
 //!
 //! # Strict, deliberately
 //!
-//! A line that matches no known record fails to parse. The image
-//! pins Claude Code's version, so the union is closed by
-//! construction — and the source's own schema-escaping emissions
-//! (`system/bridge_state`, `task_progress.workflow_progress`, the
-//! `auto` permission mode) are typed as KNOWN, so strictness rejects
-//! only what the pinned version cannot say. Unknown FIELDS pass, as
-//! they do through the source's own non-strict schemas.
+//! A line that matches no known record fails to parse. The union was
+//! closed against one version of Claude Code, 2.1.246 — and the
+//! source's own schema-escaping emissions (`system/bridge_state`,
+//! `task_progress.workflow_progress`, the `auto` permission mode) are
+//! typed as KNOWN. The image no longer pins that version: it installs
+//! the latest, so a later release may say a record this union does
+//! not know. Such a line is the run's parse error, and no chunk.
+//! Unknown FIELDS pass, as they do through the source's own
+//! non-strict schemas.
 //!
 //! # Reading order matters less than it looks
 //!
