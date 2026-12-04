@@ -18,7 +18,8 @@ The agent's template arguments:
 ```json
 {
   "model": "the model to run",
-  "claude_code_oauth_tokens": ["a token from claude setup-token"]
+  "claude_code_oauth_tokens": ["a token from claude setup-token"],
+  "keyring_manager": false
 }
 ```
 
@@ -27,6 +28,7 @@ The agent's template arguments:
 | `model` | The model to run. Required. |
 | `claude_code_oauth_tokens` | Subscription tokens, each printed by `claude setup-token`: what Claude Code reads from `CLAUDE_CODE_OAUTH_TOKEN`. Any number. Required, and may be empty where there is an API key. |
 | `anthropic_api_key` | One Anthropic API key: what Claude Code reads from `ANTHROPIC_API_KEY`. Optional. |
+| `keyring_manager` | Whether the agent itself may change the credentials in its keyring. Required. |
 | `tools` | The built-in tools to switch on. Absent, every built-in tool is off. The MCP tools and `Skill` are on regardless. Optional. |
 | `thinking` | Whether to think before answering. Optional. |
 | `effort` | How much effort to spend thinking, with `thinking` on. Optional. |
@@ -117,40 +119,76 @@ waits for more input. The harness has it say when it is idle, and ends
 the run there once Claude Code has finished every message the run sent
 it, which it reports message by message.
 
-## Image
+## The two images
 
-`registry.diverge.network/ronald/cc-unofficial-agent`, for
-`linux/amd64` and `linux/arm64`.
+- **`cc-unofficial-agent`** is the agent: the harness that runs Claude
+  Code. It declares the keyring as its dependency by itself.
+- **`cc-unofficial-keyring`** is the agent's keyring: a dependency tool
+  that holds one Anthropic API key and any number of Claude Code OAuth
+  tokens, in its template's database.
 
-| version | digest |
-|---|---|
-| 1.0.0 | `sha256:bb33cf18b0677fbc12db3073cb3a208beb902faa0c2bb28d4473cbdbb1321b5b` |
+### The keyring
 
-[The image's document](.diverge/DIVERGE.md) states its arguments in
-full, with their schema.
+- **One for every agent of the agent's image.** The keyring is of
+  scope `template`, and the agent declares it with one argument, the
+  digest of the agent's own image. Every agent of that image declares
+  the same keyring, whatever its own template.
+- **Four tools:** `set_api_key`, `list_oauth_tokens`,
+  `add_oauth_token`, `delete_oauth_token`. None returns a credential:
+  the key is never read back, and a token is listed by its id and its
+  last four characters.
+- **Who is served them.** Every request carries the caller the daemon
+  attested. An agent whose image is the Claude Code agent's is served
+  the tools only where its template's `keyring_manager` is `true`,
+  which the keyring reads from the daemon. Every other caller is
+  served them.
+- **The agent does not read the keyring yet.** It declares it every
+  time, and signs in with the credentials of its own arguments, as
+  "Credentials, and how a run chooses one" says.
+
+## Images
+
+| image | where | version | digest |
+|---|---|---|---|
+| the keyring | `registry.diverge.network/ronald/cc-unofficial-keyring` | 1.0.0 | not released yet |
+| the agent | `registry.diverge.network/ronald/cc-unofficial-agent` | 1.0.0 | `sha256:bb33cf18b0677fbc12db3073cb3a208beb902faa0c2bb28d4473cbdbb1321b5b` |
+
+The agent's 1.0.0 is from before the keyring: it declares none, and
+takes no `keyring_manager`. Each image is built for `linux/amd64` and
+`linux/arm64`. Each image's document states its arguments in full,
+with their schema:
+
+- [The agent's](cc-unofficial-agent/.diverge/DIVERGE.md)
+- [The keyring's](cc-unofficial-keyring/.diverge/DIVERGE.md)
 
 ## Building
 
-The crate takes the Diverge SDK from crates.io, so a build needs the
-network and nothing beside this directory:
+The repository is one workspace, and each image is built from its
+root. The crates take the Diverge SDK from crates.io, so a build needs
+the network and nothing beside the repository:
 
 ```sh
-podman build -f Containerfile .
+podman build -f cc-unofficial-keyring/Containerfile .
+podman build -f cc-unofficial-agent/Containerfile .
 ```
 
 ## Releasing
 
-Change `version` in `Cargo.toml`, commit, and run the `release`
-workflow by hand: Actions, release, Run workflow. It builds both
-platforms on their own runners, pushes them, and tags the pair with the
-version and `latest`. It signs in with no secret: the registry
-repository lists this GitHub repository as a publisher.
+Each image has a workflow, run by hand: on GitHub, **Actions**, then
+**release keyring** or **release agent**, then **Run workflow**.
 
-The release also tells the registry which version of Diverge the image
-is built for: the version of the `diverge-sdk` dependency in
-`Cargo.toml`. The dependency must name one version, as `"1.0.2"` or
-`{ version = "1.0.2" }` do: a range, or a `git` or `path` dependency
-with no version, stops the run before the build.
+- **The version** is the `version` in the image's own `Cargo.toml`.
+- **The keyring first, then the agent.** The agent names its keyring
+  by digest: release the keyring, read its digest from the run's
+  summary, set `KEYRING_DIGEST` in
+  `cc-unofficial-agent/src/keyring.rs`, commit, and release the agent.
+  Until that is set, the agent declares an image no registry holds.
+- **It signs in with no secret:** each registry repository lists this
+  GitHub repository as a publisher.
+- **The version of Diverge it is built for** is the version of the
+  `diverge-sdk` dependency in the root's `[workspace.dependencies]`.
+  The registry is told it of the image just published. The dependency
+  must name one version, as `"1.0.2"` or `{ version = "1.0.2" }` do.
 
 ## License
 

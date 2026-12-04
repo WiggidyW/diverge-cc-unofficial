@@ -52,6 +52,7 @@ mod agent;
 mod claim;
 mod continuation;
 mod credentials;
+mod keyring;
 mod registration;
 // The wire module carries Claude Code's COMPLETE stdout vocabulary,
 // which is more than the conversion consumes — a field parsed and
@@ -479,7 +480,14 @@ async fn register(State(client): State<Arc<Client>>, Json(request): Json<registe
             })),
         ));
     }
-    let dependencies = agent.dependencies.clone();
+    // The agent's keyring first, then every dependency its arguments
+    // list, in their order. One listed that is the keyring itself is
+    // declared once. The agent does not read the keyring yet: it
+    // signs in with the credentials of its own arguments.
+    let keyring = keyring::dependency(&request.image);
+    let mut dependencies = agent.dependencies.clone();
+    dependencies.retain(|listed| listed != &keyring);
+    dependencies.insert(0, keyring);
     match registration::register(agent) {
         Ok(()) => {
             // What it returns is the next run's to find.

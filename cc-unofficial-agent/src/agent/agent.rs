@@ -47,6 +47,11 @@ pub struct Agent {
     /// when no token will do. Not empty. Absent is none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub anthropic_api_key: Option<String>,
+    /// Whether the agent may manage the credentials in its keyring:
+    /// set the API key, and list, add and delete OAuth tokens. The
+    /// agent has the keyring either way. `false` leaves it no tool of
+    /// the keyring's to call. Required: neither is the default.
+    pub keyring_manager: bool,
     /// The switchable built-in tools — each absent or `false` is
     /// off, and the whole structure absent is every tool off. The
     /// MCP tools and `Skill` are on regardless; see [`Tools`].

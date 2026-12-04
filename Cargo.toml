@@ -1,53 +1,16 @@
-[package]
-name = "cc-unofficial-agent"
-version = "1.0.0"
+# The two halves of the unofficial Claude Code agent: the agent image,
+# the harness that runs Claude Code, and its keyring, the dependency
+# tool that holds the credentials Claude Code signs in with.
+[workspace]
+resolver = "3"
+members = ["cc-unofficial-agent", "cc-unofficial-keyring"]
+
+[workspace.package]
 edition = "2024"
 authors = ["Ronald Lewis Riggles III"]
-description = "An unofficial agent container for Diverge that runs Claude Code"
 license = "MIT"
 repository = "https://github.com/WiggidyW/diverge-cc-unofficial"
-publish = false
 
-[dependencies]
-# The run, as a generator.
-async-stream = { version = "0.3.6" }
-# The loop's door: an HTTP server on the loopback the proxy forwards
-# to — `/run` as server-sent events, the enqueue, the schema.
-# Default features carry the JSON extractor and the HTTP/1 server;
-# SSE is axum's own.
-axum = { version = "0.8.9" }
-# The Stream trait the generator implements.
-futures-util = { version = "0.3.34", default-features = false }
-# The Diverge SDK, from crates.io: the vocabulary — the chunks — and
-# the proxy beside this program — the database URL, and the MCP URL
-# Claude Code is handed.
+[workspace.dependencies]
+# The Diverge SDK, from crates.io.
 diverge-sdk = { version = "1.0.2" }
-# The agent's JSON Schema, derived from the agent types for
-# `--schema`.
-schemars = { version = "1.2.3" }
-# The continuation's row, through the proxy's loopback pgwire. `json`
-# binds the state as jsonb.
-sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "tls-rustls", "postgres", "json"] }
-# Response records carry order-bearing maps (per-model usage, tool
-# inputs); insertion order survives a round trip.
-indexmap = { version = "2.14.2", features = ["serde"] }
-# The chunk vocabulary's content types (tool responses, text/image
-# content) — model types only, no transport.
-rmcp = { version = "3.11.0", default-features = false }
-serde = { version = "1.0.229", features = ["derive"] }
-serde_json = { version = "1.0.154", features = ["preserve_order"] }
-# `fs` for the continuation's files; `process`, `io-util` and `sync`
-# for the subprocess and the tasks around it; `net` and
-# `rt-multi-thread` for the server.
-tokio = { version = "1.54.1", default-features = false, features = [
-    "fs",
-    "io-util",
-    "net",
-    "process",
-    "rt-multi-thread",
-    "sync",
-] }
-# What a subscription token's usage is kept under.
-sha2 = "0.11.1"
-# The enqueue correlation keys the replay echoes carry back.
-uuid = { version = "1.29.3", features = ["v4"] }

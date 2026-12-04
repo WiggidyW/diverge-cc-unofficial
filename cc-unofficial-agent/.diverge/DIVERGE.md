@@ -27,6 +27,10 @@
           "null"
         ]
       },
+      "keyring_manager": {
+        "description": "Whether the agent may manage the credentials in its keyring:\nset the API key, and list, add and delete OAuth tokens. The\nagent has the keyring either way. `false` leaves it no tool of\nthe keyring's to call. Required: neither is the default.",
+        "type": "boolean"
+      },
       "tools": {
         "description": "The switchable built-in tools — each absent or `false` is\noff, and the whole structure absent is every tool off. The\nMCP tools and `Skill` are on regardless; see [`Tools`].",
         "$ref": "#/$defs/Tools",
@@ -60,7 +64,8 @@
     },
     "required": [
       "model",
-      "claude_code_oauth_tokens"
+      "claude_code_oauth_tokens",
+      "keyring_manager"
     ],
     "$defs": {
       "Tools": {
@@ -697,7 +702,8 @@ A minimal template's arguments:
 ```json
 {
   "model": "the model to run",
-  "claude_code_oauth_tokens": ["a token from claude setup-token"]
+  "claude_code_oauth_tokens": ["a token from claude setup-token"],
+  "keyring_manager": false
 }
 ```
 
@@ -706,6 +712,9 @@ A minimal template's arguments:
   any number. The list may be empty if you give an
   `anthropic_api_key`.
 - **`anthropic_api_key`**: one API key.
+- **`keyring_manager`**, required, `true` or `false`: whether the
+  agent itself may change the credentials in its keyring. See "The
+  keyring" below.
 - **`tools`**: the built-in tools to switch on. Each one absent or
   `false` is off, and the whole member absent is every built-in tool
   off. The MCP tools and `Skill` are on regardless.
@@ -717,6 +726,20 @@ A minimal template's arguments:
 
 There must be at least one credential: a token, or the key. Both are
 arguments, so whoever may read the template's arguments may read them.
+
+## The keyring
+
+Every agent made from this image comes with a keyring: a tool that
+holds one Anthropic API key and any number of Claude Code OAuth
+tokens, shared by all of them. Its tools set the key, and list, add
+and delete the tokens. None of them shows a credential.
+
+`keyring_manager` decides whether the agent itself gets those tools.
+With `false` it has the keyring and cannot change what is in it. With
+`true` it can.
+
+The agent does not sign in from the keyring yet: it signs in with the
+credentials in its own arguments.
 
 ## Using it
 
