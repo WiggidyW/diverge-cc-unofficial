@@ -34,7 +34,8 @@ macro_rules! listed_time {
 ///    `resets_at` has passed, the token has used nothing, refuses no
 ///    model, and has no reset to state, whatever the row still
 ///    holds: the row is read by that rule, and not rewritten.
-/// 5. **A run is one row**, of the credential it was made on: an
+/// 5. **A run is one row**, numbered by its `index`, of the
+///    credential it was made on: an
 ///    OAuth token's, by the token's id, or the API key's, with none.
 ///    Its `status` is `success`, `authorization_failure` or
 ///    `usage_limited`, and a failure states whether the run had gone
@@ -58,14 +59,14 @@ const STATEMENTS: [&str; 4] = [
         exhausted text[] not null default '{}'
     )",
     "create table if not exists cc_runs (
-        id bigserial primary key,
+        \"index\" bigserial primary key,
         oauth_token bigint references cc_oauth_tokens (id) on delete cascade,
         at timestamptz not null default now(),
         status text not null check (status in ('success', 'authorization_failure', 'usage_limited')),
         partial boolean,
         check ((status = 'success') = (partial is null))
     )",
-    "create index if not exists cc_runs_by_credential on cc_runs (oauth_token, id desc)",
+    "create index if not exists cc_runs_by_credential on cc_runs (oauth_token, \"index\" desc)",
 ];
 
 /// The API key, written or replaced, and the runs of the key it
@@ -82,11 +83,11 @@ const EXISTS: &str = "select exists (select 1 from cc_oauth_tokens where id = $1
 /// API key's where it is null; before the run `$2`, where one is
 /// given; at most `$3` of them.
 const RUNS: &str = concat!(
-    "select id, ",
+    "select \"index\", ",
     listed_time!("at"),
     ", status, partial from cc_runs \
-    where oauth_token is not distinct from $1 and ($2::bigint is null or id < $2) \
-    order by id desc limit $3",
+    where oauth_token is not distinct from $1 and ($2::bigint is null or \"index\" < $2) \
+    order by \"index\" desc limit $3",
 );
 
 /// Every OAuth token, oldest first, as it is listed: see [`Listed`].
@@ -133,8 +134,8 @@ pub struct Listed {
 
 /// One run, as it is listed.
 pub struct Run {
-    /// Its id.
-    pub id: i64,
+    /// Its index.
+    pub index: i64,
     /// When it began.
     pub at: String,
     /// How it ended: `success`, `authorization_failure` or
@@ -201,7 +202,7 @@ impl Store {
     pub async fn runs(&self, client: &Client, oauth_token: Option<i64>, before: Option<i64>, limit: i64) -> Result<Vec<Run>, Failure> {
         let rows: Vec<(i64, String, String, Option<bool>)> =
             sqlx::query_as(RUNS).bind(oauth_token).bind(before).bind(limit).fetch_all(self.pool(client).await?).await?;
-        Ok(rows.into_iter().map(|(id, at, status, partial)| Run { id, at, status, partial }).collect())
+        Ok(rows.into_iter().map(|(index, at, status, partial)| Run { index, at, status, partial }).collect())
     }
 
     /// Delete the OAuth token `id`, and its runs with it: whether

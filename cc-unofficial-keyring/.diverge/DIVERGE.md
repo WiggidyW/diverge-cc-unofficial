@@ -47,8 +47,8 @@ in the folder [`cc-unofficial-keyring`](https://github.com/WiggidyW/diverge-cc-u
 | `list_claude_code_oauth_tokens` | Lists the OAuth tokens, oldest first. |
 | `add_claude_code_oauth_token` | Adds one OAuth token. Takes `claude_code_oauth_token`, returns its `id`. A token already there is not added twice. |
 | `delete_claude_code_oauth_token` | Deletes one OAuth token. Takes its `id`. Its runs are deleted with it, for good. |
-| `list_claude_code_oauth_token_runs` | Lists the runs made on one OAuth token. Takes the token's `id`, a `limit`, and optionally `before_id`. |
-| `list_anthropic_api_key_runs` | Lists the runs made on the API key. Takes a `limit`, and optionally `before_id`. |
+| `list_claude_code_oauth_token_runs` | Lists the runs made on one OAuth token. Takes the token's `id`, a `limit`, and optionally `before_index`. |
+| `list_anthropic_api_key_runs` | Lists the runs made on the API key. Takes a `limit`, and optionally `before_index`. |
 
 A listed token looks like this:
 
@@ -77,11 +77,11 @@ A listed token looks like this:
 ## Runs
 
 The two run tools list newest first, at most `limit` (1 to 1000). To
-read further back, give the `id` of the oldest run you have as
-`before_id`. A run looks like this:
+read further back, give the `index` of the oldest run you have as
+`before_index`. A run looks like this:
 
 ```json
-{ "id": 812, "at": "2026-12-03T23:10:00Z", "status": "usage_limited", "partial": true }
+{ "index": 812, "at": "2026-12-03T23:10:00Z", "status": "usage_limited", "partial": true }
 ```
 
 | `status` | what happened |

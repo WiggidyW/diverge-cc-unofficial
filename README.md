@@ -140,7 +140,7 @@ it, which it reports message by message.
   last four characters.
 - **Two more list runs:** `list_claude_code_oauth_token_runs` and
   `list_anthropic_api_key_runs`, newest first, by `limit` and an
-  optional `before_id`. A run has an id, a time, and a status:
+  optional `before_index`. A run has an index, a time, and a status:
   `success`, `authorization_failure` or `usage_limited`, a failure
   also saying whether it was `partial` or up front. A credential's
   runs go with it for good: deleting a token deletes its runs, and
