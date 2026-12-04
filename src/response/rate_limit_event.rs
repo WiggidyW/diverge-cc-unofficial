@@ -58,6 +58,29 @@ pub struct RateLimitInfo {
         rename = "surpassedThreshold"
     )]
     pub surpassed_threshold: Option<f64>,
+    /// Each limit that applies to the run, by its name: where current
+    /// Claude Code reports how much is used. Not in the source this
+    /// was first typed from: read from what 2.1.322 writes.
+    #[serde(
+        rename = "unifiedWindows",
+        default
+    )]
+    pub unified_windows: Option<indexmap::IndexMap<String, Window>>,
+}
+
+/// One limit of a subscription, as [`RateLimitInfo::unified_windows`]
+/// reports it.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct Window {
+    /// How much of the limit is used, as a fraction.
+    pub utilization: Option<f64>,
+    /// When the limit resets, epoch seconds.
+    #[serde(
+        rename = "resetsAt"
+    )]
+    pub resets_at: Option<f64>,
+    /// Whether requests pass it.
+    pub status: Option<RateLimitStatus>,
 }
 
 /// Whether requests pass a limit.

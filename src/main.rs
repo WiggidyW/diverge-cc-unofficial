@@ -51,6 +51,7 @@
 mod agent;
 mod claim;
 mod continuation;
+mod credentials;
 mod registration;
 // The wire module carries Claude Code's COMPLETE stdout vocabulary,
 // which is more than the conversion consumes — a field parsed and
