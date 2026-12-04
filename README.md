@@ -56,6 +56,66 @@ template's arguments may read them.
 - **One agent, one conversation.** The conversation is kept in the
   agent's `instance` database, and a run resumes it.
 - **Chat only.** It takes text and images, and no structured decisions.
+- **Records it does not know are skipped.** The harness reads Claude
+  Code's output strictly for the kinds of record it knows, and passes
+  over kinds it has never heard of, since the latest Claude Code says
+  new ones.
+
+## Credentials, and how a run chooses one
+
+An agent has any number of subscription tokens and at most one API
+key. A subscription has a usage limit, so runs are spread over the
+tokens:
+
+- **Usage is kept per token, for every agent of the image.** One row a
+  token in the image's database, keyed by the token's SHA-256: the
+  fraction used, when it resets, and the models the token is refusing.
+  It is read and written with no lock; every write is one statement.
+- **Every run works out its own order, at its start.** Tokens are
+  tried lowest usage first, equal usage in random order. A token with
+  no row, or whose reset has passed, counts as unused. A token marked
+  as refusing the agent's model is left out until that lifts. The API
+  key is last.
+- **Each Claude Code process is given exactly one credential.**
+- **A turn that fails is judged when it ends**, from fields Claude Code
+  reports and never from an error's wording:
+
+  | failure | what happens |
+  |---|---|
+  | out of usage | the token's usage is written, the model is marked refused on it until the reported reset (an hour if none was reported), a notification says so, the next credential is tried |
+  | authorization refused | nothing is written, a notification says so, the next credential is tried |
+  | anything else | the run's own fatal error; nothing else is tried |
+
+- **The same at the start of a run and in the middle of one.** A
+  credential that failed is not tried again in that run. With none
+  left, the run ends on a fatal error.
+- **A run that ends well writes the usage it saw** for the token it
+  finished on.
+- **A notification names a credential by its place**, such as
+  `claude_code_oauth_tokens[1]`, never by its value.
+
+### Carrying a run to another credential
+
+Claude Code is stopped and started again, signed in with the next
+credential.
+
+- **If Claude Code had said nothing yet in the run,** the conversation
+  is put back as it stood before the run, and the run's messages are
+  sent again.
+- **If it had spoken,** the new process resumes the session on disk.
+  Claude Code does not go on with a resumed session by itself, so the
+  harness sends it the text `Continue.` in place of the message that
+  was in flight. That text is no one's message, and is credited to
+  nobody.
+- **Messages enqueued meanwhile are kept** and handed to the new
+  process. An enqueue is refused only once the whole run has ended.
+
+### How a run ends
+
+Claude Code does not exit when its work is done: it goes idle and
+waits for more input. The harness has it say when it is idle, and ends
+the run there once Claude Code has finished every message the run sent
+it, which it reports message by message.
 
 ## Image
 
