@@ -674,15 +674,21 @@
 ---
 # Claude Code agent (unofficial)
 
-An agent that runs **Claude Code**. The agent puts Claude Code in
-place when it starts, runs it for each run, and gives it the tools
-Diverge serves the agent.
+An agent that runs **Claude Code**, with the tools Diverge serves the
+agent.
 
 This image is not made, endorsed or supported by Anthropic. Claude
-Code's own terms apply to you. The image does not contain Claude Code:
-the agent fetches it from the npm registry.
+Code's own terms apply to you.
 
 Source: [github.com/WiggidyW/diverge-cc-unofficial](https://github.com/WiggidyW/diverge-cc-unofficial).
+
+## What you need
+
+A way for Claude Code to sign in, one or both of:
+
+- **A Claude subscription.** On any machine where you are signed in,
+  run `claude setup-token`. It prints a token that lasts a year.
+- **An Anthropic API key.**
 
 ## Arguments
 
@@ -696,57 +702,35 @@ A minimal template's arguments:
 ```
 
 - **`model`**, required: the model to run.
-- **`claude_code_oauth_tokens`**, required: subscription tokens. The
-  list may be empty where there is an `anthropic_api_key`. See
-  "Credentials" below.
-- **`anthropic_api_key`**: an API key. See "Credentials" below.
+- **`claude_code_oauth_tokens`**, required: your subscription tokens,
+  any number. The list may be empty if you give an
+  `anthropic_api_key`.
+- **`anthropic_api_key`**: one API key.
 - **`tools`**: the built-in tools to switch on. Each one absent or
   `false` is off, and the whole member absent is every built-in tool
   off. The MCP tools and `Skill` are on regardless.
 - **`thinking`**: whether to think before answering.
 - **`effort`**: how much effort to spend thinking. It means something
   only with `thinking` on.
-- **`dependencies`**: the tool containers the agent depends on, each a
-  dependency tool template.
+- **`dependencies`**: more tools for the agent, each a dependency tool
+  template.
 
-## Claude Code's version
-
-No version is pinned. The first agent of this image to start installs
-the latest Claude Code from the npm registry, and keeps the install in
-the image's database. Every other agent of the image unpacks that
-install, and downloads nothing.
-
-Once the kept install is 48 hours old, the next agent to start asks
-the registry whether there is a newer version, and installs it if
-there is. So every agent of the image runs one version, which changes
-at most that often. If the registry cannot be reached, the kept
-install is used as it is.
-
-A release of Claude Code that this agent cannot drive breaks the image
-until a new one is published.
-
-Only the install is kept. What Claude Code signs in with is the
-agent's own, and is never shared.
-
-## Credentials
-
-Claude Code signs in with what the template gives it. Both are
+There must be at least one credential: a token, or the key. Both are
 arguments, so whoever may read the template's arguments may read them.
 
-- **`claude_code_oauth_tokens`**: subscription tokens, any number. The
-  argument is required, and its list may be empty.
-  Each is the long-lived token that `claude setup-token` prints for a
-  Claude subscription, and is what Claude Code reads from
-  `CLAUDE_CODE_OAUTH_TOKEN`.
-- **`anthropic_api_key`**: one Anthropic API key, optional. It is what
-  Claude Code reads from `ANTHROPIC_API_KEY`.
+## Using it
 
-There must be at least one: a token, or the key.
+- **One agent is one conversation.** Each message continues it.
+- **It takes text and images.** It takes no audio, no files and no
+  structured decisions.
+- **A message sent while the agent is working joins what it is
+  doing.**
 
-## The conversation
+## What to know before you rely on it
 
-The conversation is kept in the agent's `instance` database: one
-agent, one conversation. A run resumes it.
-
-It takes chat, with text and images. It takes no audio, no files and
-no structured decisions.
+- **Claude Code's version is not fixed.** Agents of this image run the
+  latest Claude Code, all the same version, which may change every
+  two days. A release this image cannot drive breaks it until a new
+  image is published.
+- **The first agent to start needs the npm registry reachable**, to
+  fetch Claude Code. It also takes longer to start.
