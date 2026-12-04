@@ -2,9 +2,10 @@
 //! the Claude Code agents sign in with, and the tools that keep them.
 //!
 //! The keyring holds one Anthropic API key and any number of Claude Code
-//! OAuth tokens, in its template's database. It serves four tools,
-//! [`tools`]: one sets the key, and three list, add and delete the
-//! tokens. No tool returns a credential.
+//! OAuth tokens, in its template's database. It serves six tools,
+//! [`tools`]: one sets the key, three list, add and delete the
+//! tokens, and two list the runs made on a credential. No tool
+//! returns a credential.
 //!
 //! It takes one argument: the image digest of the Claude Code agent. Every
 //! request it receives carries the caller the daemon attested, and an
