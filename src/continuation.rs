@@ -2,8 +2,8 @@
 //!
 //! Claude Code keeps its conversation on disk — append-only JSONL
 //! under `$CLAUDE_CONFIG_DIR/projects/<sanitized-cwd>/<session>.jsonl`
-//! plus its adjacent files, with no locks and no indexes (see
-//! `cc-source-findings/HISTORY.md`). Resuming is those files existing
+//! plus its adjacent files, with no locks and no indexes. Resuming
+//! is those files existing
 //! and `claude --resume <session id>` being launched with the same
 //! working directory. So this container's continuation IS the
 //! files: the continuation carries the session id and everything
