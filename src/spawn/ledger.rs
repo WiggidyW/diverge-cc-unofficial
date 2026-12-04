@@ -135,3 +135,34 @@ pub async fn echoed(uuid: &str) -> Vec<Message> {
 pub async fn settled() -> bool {
     LEDGER.lock().await.iter().all(|entry| entry.state.settled())
 }
+
+/// The run begins again in another process: every message Claude
+/// Code is not done with is held, to be written again.
+pub async fn restart() {
+    let mut ledger = LEDGER.lock().await;
+    for entry in ledger.iter_mut().filter(|entry| !entry.state.settled()) {
+        entry.state = State::Held;
+    }
+}
+
+/// The run goes on in another process, which resumes the session.
+///
+/// A message that was in flight and is in the conversation is done
+/// with: the line `line`, under `uuid`, is held in its place. With no
+/// such message the line is held first. Every other message Claude
+/// Code had not finished is held, to be written again as it was.
+pub async fn resume(uuid: String, line: String) {
+    let mut ledger = LEDGER.lock().await;
+    let mut place = 0;
+    for (index, entry) in ledger.iter_mut().enumerate() {
+        match entry.state {
+            State::Started if entry.echoed => {
+                entry.state = State::Cancelled;
+                place = index + 1;
+            }
+            State::Written | State::Queued | State::Started => entry.state = State::Held,
+            State::Held | State::Completed | State::Cancelled => {}
+        }
+    }
+    ledger.insert(place, Entry { uuid, line, messages: Vec::new(), state: State::Held, echoed: false });
+}

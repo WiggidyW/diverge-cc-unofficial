@@ -12,9 +12,9 @@ use tokio::sync::Mutex;
 /// Claude Code itself has been appending to them. Set by whichever
 /// comes first: the run handler, when it loaded the continuation
 /// from the row and wrote its files; or the reader, from the first
-/// record naming the session. Never cleared, and never changed once
-/// set — a later record or a later run naming it again agrees with
-/// it by construction. The harvest at every run's end is keyed by
+/// record naming the session. Never changed once set — a later
+/// record or a later run naming it again agrees with it by
+/// construction — and cleared in one case only: see [`forget`]. The harvest at every run's end is keyed by
 /// it.
 static SESSION_ID: Mutex<Option<String>> = Mutex::const_new(None);
 
@@ -30,4 +30,11 @@ pub async fn remember(session_id: String) {
     if known.is_none() {
         *known = Some(session_id);
     }
+}
+
+/// Forget the session: a new conversation's first process was stopped
+/// before Claude Code said anything, and the run begins again in
+/// another, which names a session of its own.
+pub async fn forget() {
+    *SESSION_ID.lock().await = None;
 }

@@ -119,8 +119,16 @@ pub async fn order(pool: &PgPool, agent: &Agent) -> Result<Vec<Credential>, sqlx
         order.extend(ranked.into_iter().map(|(_, _, credential)| credential));
     }
     // Rule 5.
-    if let Some(secret) = &agent.anthropic_api_key {
-        order.push(Credential { kind: Kind::ApiKey, place: "anthropic_api_key".to_owned(), secret: secret.clone() });
-    }
+    order.extend(key(agent));
     Ok(order)
+}
+
+/// The agent's API key, where it has one: the whole order of an agent
+/// with no token.
+pub fn key(agent: &Agent) -> Vec<Credential> {
+    agent
+        .anthropic_api_key
+        .iter()
+        .map(|secret| Credential { kind: Kind::ApiKey, place: "anthropic_api_key".to_owned(), secret: secret.clone() })
+        .collect()
 }

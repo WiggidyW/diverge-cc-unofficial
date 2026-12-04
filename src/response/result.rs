@@ -36,6 +36,9 @@ pub enum Result {
         /// Whether the final assistant message was an API failure —
         /// a "success" carries the shape, not the verdict.
         is_error: bool,
+        /// The HTTP status of the API failure the turn ended on, when
+        /// it ended on one. Read from what 2.1.322 writes.
+        api_error_status: Option<i64>,
         /// How many turns ran.
         num_turns: u64,
         /// The final assistant message's text.
@@ -103,6 +106,9 @@ pub struct ResultError {
     pub duration_api_ms: f64,
     /// Whether the last assistant message was an API failure.
     pub is_error: bool,
+    /// The HTTP status of the API failure the turn ended on, when it
+    /// ended on one. Read from what 2.1.322 writes.
+    pub api_error_status: Option<i64>,
     /// How many turns ran.
     pub num_turns: u64,
     /// Why generation stopped, as the API worded it.

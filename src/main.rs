@@ -181,7 +181,9 @@ async fn serve() {
 /// content Claude Code cannot take — audio, an image in a format the
 /// API does not read, a binary resource that is not such an image
 /// (`400`, the whole message refused; an empty one would hang the
-/// turn forever waiting); a database that will not answer, or a session
+/// turn forever waiting); the tokens' usage not read, or every token
+/// out of usage with no API key to fall back to (`500`); a database
+/// that will not answer, or a session
 /// row that will not open (`500`); a subprocess that will not start
 /// (`500`); and the stream's FIRST item, pulled before the response
 /// is decided — an error record there is the request's own failure
@@ -300,7 +302,54 @@ async fn run(
         },
     };
 
-    let stream = match spawn::spawn(agent, session_id, request.messages, blocks, claim).await {
+    // The credentials, in the order this run tries them: worked out
+    // now, from the tokens' usage as the image's database has it,
+    // and again at the start of every run. An agent with no token
+    // keeps no usage, and reaches no database for it.
+    let image = if agent.claude_code_oauth_tokens.is_empty() {
+        None
+    } else {
+        match credentials::connect(&client).await {
+            Ok(image) => Some(image),
+            Err(error) => {
+                return Err((
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    Json(serde_json::json!({
+                        "kind": "usage",
+                        "error": error.to_string(),
+                    })),
+                ));
+            }
+        }
+    };
+    let order = match &image {
+        Some(image) => credentials::order(image, &agent).await,
+        None => Ok(credentials::key(&agent)),
+    };
+    let order = match order {
+        Ok(order) => order,
+        Err(error) => {
+            return Err((
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(serde_json::json!({
+                    "kind": "usage",
+                    "error": error.to_string(),
+                })),
+            ));
+        }
+    };
+    if order.is_empty() {
+        return Err((
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(serde_json::json!({
+                "kind": "credentials",
+                "error": "every token is out of usage for this model, and there is no API key",
+            })),
+        ));
+    }
+
+    let pools = spawn::Pools { image, instance: pool.clone() };
+    let stream = match spawn::spawn(agent, session_id, request.messages, blocks, claim, order, pools).await {
         Ok(stream) => stream,
         Err(error) => {
             return Err((

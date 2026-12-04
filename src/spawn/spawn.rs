@@ -8,12 +8,17 @@ use diverge_sdk::provider::endpoints::containers::agents::run::server::response:
     AgenticLoopChunk, user_parts,
 };
 use futures_util::Stream;
+use sqlx::PgPool;
 use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::process;
 use uuid::Uuid;
 
 use crate::agent::{Agent, Effort, Tools};
 use crate::claim::Claim;
+use crate::continuation::Continuation;
+use crate::credentials::store;
+use crate::credentials::usage::{Usage, fullest};
+use crate::credentials::{Credential, Kind};
 use crate::response;
 
 use super::error;
@@ -52,6 +57,8 @@ pub async fn spawn(
     messages: Vec<Message>,
     blocks: Vec<stdin::Block>,
     claim: Claim,
+    credentials: Vec<Credential>,
+    pools: Pools,
 ) -> io::Result<
     impl Stream<Item = Result<AgenticLoopChunk, error::Error>> + Send,
 > {
@@ -62,6 +69,12 @@ pub async fn spawn(
     if !crate::install::ready() {
         return Err(io::Error::other("Claude Code is not installed"));
     }
+    // The run starts on the first credential of its order. The run
+    // handler has already refused a run with none.
+    let mut credentials = credentials.into_iter();
+    let Some(credential) = credentials.next() else {
+        return Err(io::Error::other("the run has no credential to try"));
+    };
 
     // The run's prompt: stream-json input mode's way of delivering
     // the print prompt is the same line an enqueue writes. It opens
@@ -70,18 +83,44 @@ pub async fn spawn(
     // word.
     let uuid = Uuid::new_v4().to_string();
     ledger::open(uuid.clone(), stdin::user_message_line(blocks, uuid)).await;
-    let (child, child_stdout) = match launch(&agent, session_id.as_deref()).await {
+    let (child, child_stdout) = match launch(&agent, session_id.as_deref(), &credential).await {
         Ok(launched) => launched,
         Err(error) => {
             close().await;
             return Err(error);
         }
     };
-    Ok(read(child_stdout, child, claim, messages))
+    let run = Run { agent, session_id, credential, credentials, pools };
+    Ok(read(child_stdout, child, claim, messages, run))
 }
 
-/// Start one Claude Code process, hand it every line of the ledger
-/// not yet written, and open the writer on its stdin.
+/// The databases a run reaches while it streams.
+pub struct Pools {
+    /// The image's, where the tokens' usage is kept: absent where the
+    /// agent has no token, and nothing is kept.
+    pub image: Option<PgPool>,
+    /// The agent's own, where the conversation is saved.
+    pub instance: PgPool,
+}
+
+/// What a run carries from one process to the next.
+struct Run {
+    /// The agent.
+    agent: Agent,
+    /// The session the run began on: the conversation as it stood
+    /// before the run, or none for a new one.
+    session_id: Option<String>,
+    /// The credential the process in hand was given.
+    credential: Credential,
+    /// The credentials not yet tried, in order.
+    credentials: std::vec::IntoIter<Credential>,
+    /// The databases.
+    pools: Pools,
+}
+
+/// Start one Claude Code process, signed in with `credential`, hand it
+/// every line of the ledger not yet written, and open the writer on
+/// its stdin.
 ///
 /// The writer lock is held from before the lines are taken until the
 /// writer is open, so an enqueue arriving meanwhile waits, and then
@@ -89,6 +128,7 @@ pub async fn spawn(
 async fn launch(
     agent: &Agent,
     session_id: Option<&str>,
+    credential: &Credential,
 ) -> io::Result<(process::Child, process::ChildStdout)> {
     let mut command = process::Command::new(crate::install::PROGRAM);
     command
@@ -149,6 +189,8 @@ async fn launch(
     if let Some(session_id) = session_id {
         command.arg("--resume").arg(session_id);
     }
+    // Exactly one credential: see [`Credential::give`].
+    credential.give(&mut command);
     let mut child = command.spawn()?;
     let mut child_stdin = child.stdin.take().expect("stdin piped above");
     let child_stdout = child.stdout.take().expect("stdout piped above");
@@ -252,6 +294,7 @@ fn read(
     child: process::Child,
     claim: Claim,
     messages: Vec<Message>,
+    run: Run,
 ) -> impl Stream<Item = Result<AgenticLoopChunk, error::Error>> + Send {
     // Outside the generator, deliberately: a stream dropped before
     // its first poll never runs a line of the body, but its captured
@@ -259,8 +302,9 @@ fn read(
     let teardown = Teardown { claim: Some(claim) };
     async_stream::stream! {
         let _teardown = teardown;
+        let mut run = run;
         let mut child = child;
-        let mut lines = BufReader::new(child_stdout).lines();
+        let mut child_stdout = child_stdout;
         // One buffer for the whole stream: each record's chunks land
         // here, drain as yields, and the allocation stays.
         let mut chunks: Vec<AgenticLoopChunk> = Vec::new();
@@ -273,111 +317,363 @@ fn read(
                 yield Ok(chunk);
             }
         }
-        // Whether the session has been named — the capture's latch.
-        let mut session_seen = false;
-        // Whether Claude Code has said a lifecycle record at all.
-        let mut lifecycle_seen = false;
-        while let Ok(Some(line)) = lines.next_line().await {
-            let record = match serde_json::from_str::<
-                response::StdoutMessage,
-            >(&line)
-            {
-                Ok(record) => record,
-                // A kind of record this harness does not know is
-                // skipped: see the response module's rules.
-                Err(_) if response::unknown(&line) => continue,
-                Err(parse) => {
-                    yield Err(error::Error::Parse(parse));
-                    continue;
-                }
-            };
-            // The echo tap: the message is in the conversation, and
-            // its user parts are said here, once.
-            if let response::StdoutMessage::User(user) = &record
-                && user.is_replay == Some(true)
-                && let Some(uuid) = &user.uuid
-            {
-                // Each message's parts under its own key: one user
-                // message to Claude Code, every sender credited.
-                for message in ledger::echoed(uuid).await {
-                    chunks.extend(user_parts(&message.key, message.content));
-                }
-            }
-            // The ledger's tap: one message has moved.
-            if let response::StdoutMessage::CommandLifecycle(lifecycle) = &record {
-                lifecycle_seen = true;
-                ledger::moved(&lifecycle.command_uuid, &lifecycle.state).await;
-            }
-            // The run's end: Claude Code has gone idle. See [`idle`].
-            if let response::StdoutMessage::System(response::system::System::SessionStateChanged {
-                state: response::system::SessionState::Idle,
-                ..
-            }) = &record
-                && idle(lifecycle_seen).await
-            {
-                break;
-            }
-            // The harvest's key: the first record naming the session.
-            if !session_seen {
-                let observed = match &record {
-                    response::StdoutMessage::Assistant(assistant) => {
-                        Some(assistant.session_id.as_str())
+        // Whether Claude Code has spoken in this run: what decides
+        // how the run is carried to another process.
+        let mut progressed = false;
+        // One process after another: see [`Failure`].
+        'run: loop {
+            let mut lines = BufReader::new(child_stdout).lines();
+            // Whether the session has been named — the capture's
+            // latch, a process's own.
+            let mut session_seen = false;
+            // Whether Claude Code has said a lifecycle record at all.
+            let mut lifecycle_seen = false;
+            // The usage this process last reported.
+            let mut usage: Option<Usage> = None;
+            // What the turn in hand has said of failing: see
+            // [`Evidence`].
+            let mut evidence = Evidence::default();
+            // How this process's reading ended.
+            let mut switch: Option<Failure> = None;
+            let mut ended = false;
+            while let Ok(Some(line)) = lines.next_line().await {
+                let record = match serde_json::from_str::<
+                    response::StdoutMessage,
+                >(&line)
+                {
+                    Ok(record) => record,
+                    // A kind of record this harness does not know is
+                    // skipped: see the response module's rules.
+                    Err(_) if response::unknown(&line) => continue,
+                    Err(parse) => {
+                        yield Err(error::Error::Parse(parse));
+                        continue;
                     }
-                    response::StdoutMessage::User(user) => {
-                        user.session_id.as_deref()
-                    }
-                    response::StdoutMessage::Result(
-                        response::result::Result::Success {
-                            session_id,
-                            ..
-                        },
-                    ) => Some(session_id.as_str()),
-                    response::StdoutMessage::Result(
-                        response::result::Result::Error(error),
-                    ) => Some(error.session_id.as_str()),
-                    _ => None,
                 };
-                if let Some(observed) = observed {
-                    session_id::remember(observed.to_string()).await;
-                    session_seen = true;
-                }
-            }
-            // Error-typed records travel as errors, wherever they
-            // fall — fatality is the consumer's, decided by what
-            // follows. The error result alone falls through to
-            // conversion too: its bill rides right behind its error.
-            let record = match record {
-                response::StdoutMessage::RateLimitEvent(event)
-                    if event.rejected() =>
+                // The echo tap: the message is in the conversation,
+                // and its user parts are said here, once.
+                if let response::StdoutMessage::User(user) = &record
+                    && user.is_replay == Some(true)
+                    && let Some(uuid) = &user.uuid
                 {
-                    yield Err(error::Error::RateLimit(event));
-                    continue;
+                    // Each message's parts under its own key: one
+                    // user message to Claude Code, every sender
+                    // credited.
+                    for message in ledger::echoed(uuid).await {
+                        chunks.extend(user_parts(&message.key, message.content));
+                    }
                 }
-                response::StdoutMessage::AuthStatus(status)
-                    if status.failed() =>
+                // The ledger's tap: one message has moved.
+                if let response::StdoutMessage::CommandLifecycle(lifecycle) = &record {
+                    lifecycle_seen = true;
+                    ledger::moved(&lifecycle.command_uuid, &lifecycle.state).await;
+                }
+                // The run's end: Claude Code has gone idle. See
+                // [`idle`].
+                if let response::StdoutMessage::System(response::system::System::SessionStateChanged {
+                    state: response::system::SessionState::Idle,
+                    ..
+                }) = &record
+                    && idle(lifecycle_seen).await
                 {
-                    yield Err(error::Error::Auth(status));
-                    continue;
+                    ended = true;
+                    break;
                 }
-                response::StdoutMessage::Result(
-                    response::result::Result::Error(result),
-                ) => {
-                    yield Err(error::Error::Result(result.clone()));
+                // The harvest's key: the first record naming the
+                // session.
+                if !session_seen {
+                    let observed = match &record {
+                        response::StdoutMessage::Assistant(assistant) => {
+                            Some(assistant.session_id.as_str())
+                        }
+                        response::StdoutMessage::User(user) => {
+                            user.session_id.as_deref()
+                        }
+                        response::StdoutMessage::Result(
+                            response::result::Result::Success {
+                                session_id,
+                                ..
+                            },
+                        ) => Some(session_id.as_str()),
+                        response::StdoutMessage::Result(
+                            response::result::Result::Error(error),
+                        ) => Some(error.session_id.as_str()),
+                        _ => None,
+                    };
+                    if let Some(observed) = observed {
+                        session_id::remember(observed.to_string()).await;
+                        session_seen = true;
+                    }
+                }
+                // What the turn says of failing is HELD until its
+                // result judges it: rule 1 of [`Failure`].
+                let record = match record {
+                    response::StdoutMessage::RateLimitEvent(event) => {
+                        if let Some(reported) = fullest(&event.rate_limit_info) {
+                            usage = Some(reported);
+                        }
+                        if event.rejected() {
+                            evidence.refused_until = Some(event.rate_limit_info.resets_at);
+                            evidence.held.push(Err(error::Error::RateLimit(event)));
+                        }
+                        continue;
+                    }
+                    response::StdoutMessage::AuthStatus(status)
+                        if status.failed() =>
+                    {
+                        evidence.unauthorized = true;
+                        evidence.held.push(Err(error::Error::Auth(status)));
+                        continue;
+                    }
+                    // The API's failure, standing in for an answer on
+                    // the main thread: not the model speaking.
+                    response::StdoutMessage::Assistant(assistant)
+                        if assistant.error.is_some() && assistant.parent_tool_use_id.is_none() =>
+                    {
+                        evidence.stand_in = assistant.error;
+                        assistant.into_chunks(&mut chunks);
+                        evidence.held.extend(chunks.drain(..).map(Ok));
+                        continue;
+                    }
+                    record => record,
+                };
+                // The turn's verdict.
+                if let response::StdoutMessage::Result(result) = &record {
+                    let (failed, status) = match result {
+                        response::result::Result::Success { is_error, api_error_status, .. } => (*is_error, *api_error_status),
+                        response::result::Result::Error(error) => (true, error.api_error_status),
+                    };
+                    let turn = std::mem::take(&mut evidence);
+                    let failure = if failed { turn.judge(status, run.credential.kind) } else { Failure::Other };
+                    if failed && failure != Failure::Other {
+                        // Rule 2 or 3: nothing of the failed turn is
+                        // said. The credential is done with.
+                        switch = Some(failure);
+                        if failure == Failure::Usage {
+                            if let Some(pool) = &run.pools.image
+                                && let Err(error) = store::refused(pool, &run.credential.hash(), usage, &run.agent.model, turn.refused_until.flatten()).await
+                            {
+                                yield Err(error::Error::Store(error));
+                            }
+                        }
+                        yield Err(error::Error::Credential(error::Report {
+                            credential: run.credential.place.clone(),
+                            failure,
+                            model: run.agent.model.clone(),
+                            until: turn.refused_until.flatten(),
+                        }));
+                        break;
+                    }
+                    // Rule 4, or a turn that did not fail: what was
+                    // held is said after all, in the order it came.
+                    for held in turn.held {
+                        yield held;
+                    }
+                }
+                // Error-typed records travel as errors, wherever they
+                // fall — fatality is the consumer's, decided by what
+                // follows. The error result alone falls through to
+                // conversion too: its bill rides right behind its
+                // error.
+                let record = match record {
                     response::StdoutMessage::Result(
                         response::result::Result::Error(result),
-                    )
+                    ) => {
+                        yield Err(error::Error::Result(result.clone()));
+                        response::StdoutMessage::Result(
+                            response::result::Result::Error(result),
+                        )
+                    }
+                    record => record,
+                };
+                progressed |= matches!(record, response::StdoutMessage::Assistant(_));
+                record.into_chunks(&mut chunks);
+                for chunk in chunks.drain(..) {
+                    yield Ok(chunk);
                 }
-                record => record,
+            }
+            // A turn that never reached its result: what it held is
+            // said, so nothing is swallowed.
+            for held in std::mem::take(&mut evidence.held) {
+                yield held;
+            }
+            let Some(_failure) = switch else {
+                // The run is over: Claude Code went idle, or its
+                // output ended. A run that ended well leaves its
+                // token's usage for the next run to choose by.
+                if ended
+                    && run.credential.kind == Kind::Token
+                    && let Some(pool) = &run.pools.image
+                    && let Some(usage) = usage
+                    && let Err(error) = store::used(pool, &run.credential.hash(), usage).await
+                {
+                    yield Err(error::Error::Store(error));
+                }
+                break 'run;
             };
-            record.into_chunks(&mut chunks);
-            for chunk in chunks.drain(..) {
-                yield Ok(chunk);
+            // Rule 5: this process is stopped, and the next
+            // credential's started. Between the two the writer holds
+            // what is enqueued, so nothing is refused or lost.
+            *writer::WRITER.lock().await = writer::Writer::Between;
+            let _ = child.kill().await;
+            let Some(next) = run.credentials.next() else {
+                yield Err(error::Error::Exhausted);
+                break 'run;
+            };
+            run.credential = next;
+            let session_id = match carry(&run, progressed).await {
+                Ok(session_id) => session_id,
+                Err(error) => {
+                    yield Err(error);
+                    break 'run;
+                }
+            };
+            match launch(&run.agent, session_id.as_deref(), &run.credential).await {
+                Ok((next_child, next_stdout)) => {
+                    child = next_child;
+                    child_stdout = next_stdout;
+                }
+                Err(error) => {
+                    yield Err(error::Error::Spawn(error));
+                    break 'run;
+                }
             }
         }
         close().await;
         // Stopped, and not waited for to stop by itself: a background
         // task can keep Claude Code up after its turn has ended.
         let _ = child.kill().await;
+    }
+}
+
+/// Why a turn failed, as far as the credential goes.
+///
+/// A run tries its credentials in order, one Claude Code process
+/// each. The rules:
+///
+/// 1. **A turn is judged when its result arrives**, and not before.
+///    What it says of failing meanwhile — a rate limit refusing, the
+///    API's failure standing in for an answer — is held, since a turn
+///    may outlive it.
+/// 2. **[`Usage`](Failure::Usage): the subscription is out of usage.**
+///    The token's usage is written, the agent's model is marked
+///    refused on it until the reset the refusal reported, and the
+///    next credential is tried.
+/// 3. **[`Authorization`](Failure::Authorization): the credential was
+///    refused.** Nothing is written, so it is tried again by the next
+///    run, and the next credential is tried.
+/// 4. **[`Other`](Failure::Other): anything else.** The credential is
+///    not at fault, and nothing else is tried: the failure is the
+///    run's own, said as it always was.
+/// 5. **A switch is the same at the start of a run and in the middle
+///    of one**: the process is stopped, a notification names the
+///    credential by its place, and the run is carried to a process
+///    signed in with the next: see [`carry`].
+/// 6. **A credential that failed is not tried again in the run.**
+///    With none left, the run ends on
+///    [`Exhausted`](error::Error::Exhausted).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Failure {
+    /// The subscription is out of usage.
+    Usage,
+    /// The credential was refused.
+    Authorization,
+    /// Anything else.
+    Other,
+}
+
+/// What one turn has said of failing, before its result.
+#[derive(Default)]
+struct Evidence {
+    /// A rate limit refused: and when it lifts, where it said.
+    refused_until: Option<Option<f64>>,
+    /// Authentication was reported failed.
+    unauthorized: bool,
+    /// The API failure that stood in for the main thread's answer.
+    stand_in: Option<response::assistant::AssistantMessageError>,
+    /// What the turn would have said of all this, in order: said
+    /// after all where the turn is not a credential's failure.
+    held: Vec<Result<AgenticLoopChunk, error::Error>>,
+}
+
+impl Evidence {
+    /// What a FAILED turn's failure is, given its result's HTTP
+    /// status, for a credential of `kind`.
+    ///
+    /// Read from what Claude Code reports in fields, never from an
+    /// error's wording. Usage is looked for first: a refused rate
+    /// limit, the API failure `rate_limit`, or the status `429`. Then
+    /// authorization: a failed authentication, the API failure
+    /// `authentication_failed`, or the status `401`. An API key has
+    /// no usage of a subscription's kind, so for one a rate limit is
+    /// [`Other`](Failure::Other).
+    fn judge(&self, status: Option<i64>, kind: Kind) -> Failure {
+        use response::assistant::AssistantMessageError;
+        let usage = self.refused_until.is_some()
+            || self.stand_in == Some(AssistantMessageError::RateLimit)
+            || status == Some(429);
+        let authorization = self.unauthorized
+            || self.stand_in == Some(AssistantMessageError::AuthenticationFailed)
+            || status == Some(401);
+        if usage && kind == Kind::Token {
+            Failure::Usage
+        } else if authorization && !usage {
+            Failure::Authorization
+        } else {
+            Failure::Other
+        }
+    }
+}
+
+/// The text the harness writes in place of a message that was in
+/// flight when its process was stopped: see [`carry`].
+const CONTINUE: &str = "Continue.";
+
+/// Carry the run to its next process: put the conversation where that
+/// process is to pick it up, and the ledger's messages where it is to
+/// be handed them. What is returned is the session it resumes, or
+/// none for a new conversation.
+///
+/// The rules:
+///
+/// 1. **Claude Code has said nothing yet in this run: begin again.**
+///    The conversation is put back as it stood before the run: its
+///    files are written again from the continuation the agent's
+///    database holds, or, for a new conversation, the session the
+///    stopped process began is forgotten. Every message of the run is
+///    held to be written again, in order, under the uuid it had. So
+///    nothing is said twice in the conversation, and nothing is lost.
+/// 2. **Claude Code has spoken: go on.** The next process resumes the
+///    session on disk, which holds everything said so far. Claude
+///    Code does not go on with a resumed session by itself, and the
+///    message that was in flight is already in it; so in that
+///    message's place the harness writes [`CONTINUE`], which is no
+///    one's message and is credited to nobody. A message that was
+///    written and never taken is held to be written again as it was.
+/// 3. **A message's user parts are said once**: the ledger hands them
+///    out the first time the message is echoed, and has none to hand
+///    out the second.
+async fn carry(run: &Run, progressed: bool) -> Result<Option<String>, error::Error> {
+    if progressed {
+        // Rule 2.
+        let uuid = Uuid::new_v4().to_string();
+        let line = stdin::user_message_line(vec![stdin::Block::Text { text: CONTINUE.to_owned() }], uuid.clone());
+        ledger::resume(uuid, line).await;
+        return Ok(session_id::session_id().await);
+    }
+    // Rule 1.
+    ledger::restart().await;
+    match &run.session_id {
+        Some(session_id) => {
+            if let Some(continuation) = Continuation::load(&run.pools.instance).await.map_err(error::Error::Continuation)? {
+                continuation.write().await.map_err(error::Error::Spawn)?;
+            }
+            Ok(Some(session_id.clone()))
+        }
+        None => {
+            session_id::forget().await;
+            Ok(None)
+        }
     }
 }
 

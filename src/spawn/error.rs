@@ -25,6 +25,34 @@ pub enum Error {
     /// the reader yields this first and the usage chunk right
     /// behind, so a billed failure is never the stream's last word.
     Result(response::result::ResultError),
+    /// A credential is done with for this run: see
+    /// [`Failure`](super::Failure). The run goes on with the next, so
+    /// this is news, unless it is the last thing the run says.
+    Credential(Report),
+    /// No credential is left to try.
+    Exhausted,
+    /// The tokens' usage could not be written.
+    Store(sqlx::Error),
+    /// The conversation could not be read back to begin the run
+    /// again.
+    Continuation(crate::continuation::Error),
+    /// The next process could not be started, or the conversation's
+    /// files could not be written for it.
+    Spawn(std::io::Error),
+}
+
+/// A credential that failed, named by its place and never its value.
+#[derive(Debug)]
+pub struct Report {
+    /// Where the credential is in the agent's arguments.
+    pub credential: String,
+    /// How it failed: usage, or authorization.
+    pub failure: super::Failure,
+    /// The agent's model.
+    pub model: String,
+    /// For usage, when the refusal lifts, epoch seconds, where it was
+    /// reported.
+    pub until: Option<f64>,
 }
 
 impl std::fmt::Display for Error {
@@ -47,6 +75,14 @@ impl std::fmt::Display for Error {
                 "the run ended in error: {}",
                 error.errors.join("; ")
             ),
+            Error::Credential(report) => match report.failure {
+                super::Failure::Usage => write!(f, "{} is out of usage for the model {}", report.credential, report.model),
+                _ => write!(f, "{} was refused: authorization failed", report.credential),
+            },
+            Error::Exhausted => write!(f, "no credential is left to try"),
+            Error::Store(error) => write!(f, "the tokens' usage could not be written: {error}"),
+            Error::Continuation(error) => write!(f, "the conversation could not be read back: {error}"),
+            Error::Spawn(error) => write!(f, "the next Claude Code process could not be started: {error}"),
         }
     }
 }
@@ -63,6 +99,30 @@ impl Error {
             Error::RateLimit(event) => event.rate_limit_info.message(),
             Error::Auth(status) => status.message(),
             Error::Result(error) => error.message(),
+            Error::Credential(report) => serde_json::json!({
+                "kind": "credential",
+                "credential": report.credential,
+                "problem": match report.failure {
+                    super::Failure::Usage => "usage",
+                    _ => "authorization",
+                },
+                "model": report.model,
+                "until": report.until,
+                "error": self.to_string(),
+            }),
+            Error::Exhausted => serde_json::json!({
+                "kind": "credentials",
+                "error": self.to_string(),
+            }),
+            Error::Store(_) => serde_json::json!({
+                "kind": "usage",
+                "error": self.to_string(),
+            }),
+            Error::Continuation(error) => error.message(),
+            Error::Spawn(_) => serde_json::json!({
+                "kind": "spawn",
+                "error": self.to_string(),
+            }),
         }
     }
 }
@@ -71,7 +131,10 @@ impl std::error::Error for Error {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
             Error::Parse(error) => Some(error),
-            Error::RateLimit(_) | Error::Auth(_) | Error::Result(_) => {
+            Error::Store(error) => Some(error),
+            Error::Continuation(error) => Some(error),
+            Error::Spawn(error) => Some(error),
+            Error::RateLimit(_) | Error::Auth(_) | Error::Result(_) | Error::Credential(_) | Error::Exhausted => {
                 None
             }
         }
