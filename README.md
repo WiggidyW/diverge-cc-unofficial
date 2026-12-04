@@ -133,10 +133,17 @@ it, which it reports message by message.
   scope `template`, and the agent declares it with one argument, the
   digest of the agent's own image. Every agent of that image declares
   the same keyring, whatever its own template.
-- **Four tools:** `set_api_key`, `list_oauth_tokens`,
-  `add_oauth_token`, `delete_oauth_token`. None returns a credential:
-  the key is never read back, and a token is listed by its id and its
+- **Four tools:** `set_anthropic_api_key`,
+  `list_claude_code_oauth_tokens`, `add_claude_code_oauth_token`,
+  `delete_claude_code_oauth_token`. None returns a credential: the
+  key is never read back, and a token is listed by its id and its
   last four characters.
+- **A listed token carries its `usage`:** the fraction `used` in the
+  current interval, when that interval ends as `resets_at`, when it
+  was last `reported_at`, and the models it is `exhausted` for. Once
+  `resets_at` has passed, the listing reads `used` 0, `resets_at`
+  null and `exhausted` empty. Nothing writes the usage yet: that is
+  the keyring's API, which is not built.
 - **Who is served them.** Every request carries the caller the daemon
   attested. An agent whose image is the Claude Code agent's is served
   the tools only where its template's `keyring_manager` is `true`,

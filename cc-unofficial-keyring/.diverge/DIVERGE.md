@@ -43,10 +43,34 @@ in the folder [`cc-unofficial-keyring`](https://github.com/WiggidyW/diverge-cc-u
 
 | tool | what it does |
 |---|---|
-| `set_api_key` | Sets the Anthropic API key, in place of any set before. Takes `api_key`. |
-| `list_oauth_tokens` | Lists the OAuth tokens, oldest first: each one's `id`, the last four characters of the token as `ending`, and when it was `added`. |
-| `add_oauth_token` | Adds one OAuth token. Takes `oauth_token`, returns its `id`. A token already there is not added twice. |
-| `delete_oauth_token` | Deletes one OAuth token. Takes its `id`. |
+| `set_anthropic_api_key` | Sets the Anthropic API key, in place of any set before. Takes `anthropic_api_key`. |
+| `list_claude_code_oauth_tokens` | Lists the OAuth tokens, oldest first. |
+| `add_claude_code_oauth_token` | Adds one OAuth token. Takes `claude_code_oauth_token`, returns its `id`. A token already there is not added twice. |
+| `delete_claude_code_oauth_token` | Deletes one OAuth token. Takes its `id`. |
+
+A listed token looks like this:
+
+```json
+{
+  "id": 3,
+  "ending": "a1b2",
+  "added": "2026-12-03T20:00:00Z",
+  "usage": {
+    "used": 0.49,
+    "resets_at": "2026-12-06T09:00:00Z",
+    "reported_at": "2026-12-03T23:10:00Z",
+    "exhausted": ["claude-opus-5-5"]
+  }
+}
+```
+
+- **`used`** is the fraction of the subscription used in the current
+  interval, as the agents last reported it.
+- **`resets_at`** is when that interval ends.
+- **`exhausted`** is the models the token is out of usage for, in that
+  interval.
+- **Once `resets_at` has passed**, `used` is 0, `resets_at` is null and
+  `exhausted` is empty.
 
 **No tool shows a credential.** The API key is never returned, and an
 OAuth token is listed only by its `id` and its last four characters.

@@ -37,7 +37,7 @@ pub struct Server {
 
 /// The instructions a caller's MCP client is handed on connecting.
 const INSTRUCTIONS: &str = "The keyring holds the credentials the Claude Code agents sign in with: one Anthropic API key, and any \
-number of Claude Code OAuth tokens. `set_api_key` sets the key. `list_oauth_tokens`, `add_oauth_token` and `delete_oauth_token` \
+number of Claude Code OAuth tokens. `set_anthropic_api_key` sets the key. `list_claude_code_oauth_tokens`, `add_claude_code_oauth_token` and `delete_claude_code_oauth_token` \
 keep the tokens. No tool returns a credential.";
 
 /// A tool, its input schema the JSON Schema of `P`.
@@ -49,10 +49,10 @@ fn tool<P: JsonSchema>(name: &'static str, description: &'static str) -> Tool {
 /// The keyring's tools.
 fn all() -> Vec<Tool> {
     vec![
-        tool::<tools::SetApiKey>(tools::SET_API_KEY, tools::SET_API_KEY_DESCRIPTION),
-        tool::<tools::ListOauthTokens>(tools::LIST_OAUTH_TOKENS, tools::LIST_OAUTH_TOKENS_DESCRIPTION),
-        tool::<tools::AddOauthToken>(tools::ADD_OAUTH_TOKEN, tools::ADD_OAUTH_TOKEN_DESCRIPTION),
-        tool::<tools::DeleteOauthToken>(tools::DELETE_OAUTH_TOKEN, tools::DELETE_OAUTH_TOKEN_DESCRIPTION),
+        tool::<tools::SetAnthropicApiKey>(tools::SET_ANTHROPIC_API_KEY, tools::SET_ANTHROPIC_API_KEY_DESCRIPTION),
+        tool::<tools::ListClaudeCodeOauthTokens>(tools::LIST_CLAUDE_CODE_OAUTH_TOKENS, tools::LIST_CLAUDE_CODE_OAUTH_TOKENS_DESCRIPTION),
+        tool::<tools::AddClaudeCodeOauthToken>(tools::ADD_CLAUDE_CODE_OAUTH_TOKEN, tools::ADD_CLAUDE_CODE_OAUTH_TOKEN_DESCRIPTION),
+        tool::<tools::DeleteClaudeCodeOauthToken>(tools::DELETE_CLAUDE_CODE_OAUTH_TOKEN, tools::DELETE_CLAUDE_CODE_OAUTH_TOKEN_DESCRIPTION),
     ]
 }
 
@@ -70,13 +70,13 @@ fn structured<T: serde::Serialize>(answer: T) -> Result<Value, Failure> {
 async fn call(state: &State, request: CallToolRequestParams) -> Result<Value, Failure> {
     let name = request.name.to_string();
     match name.as_str() {
-        tools::SET_API_KEY => structured(tools::set_api_key(state, parameters(request)?).await?),
-        tools::LIST_OAUTH_TOKENS => {
-            let tools::ListOauthTokens {} = parameters(request)?;
-            structured(tools::list_oauth_tokens(state).await?)
+        tools::SET_ANTHROPIC_API_KEY => structured(tools::set_anthropic_api_key(state, parameters(request)?).await?),
+        tools::LIST_CLAUDE_CODE_OAUTH_TOKENS => {
+            let tools::ListClaudeCodeOauthTokens {} = parameters(request)?;
+            structured(tools::list_claude_code_oauth_tokens(state).await?)
         }
-        tools::ADD_OAUTH_TOKEN => structured(tools::add_oauth_token(state, parameters(request)?).await?),
-        tools::DELETE_OAUTH_TOKEN => structured(tools::delete_oauth_token(state, parameters(request)?).await?),
+        tools::ADD_CLAUDE_CODE_OAUTH_TOKEN => structured(tools::add_claude_code_oauth_token(state, parameters(request)?).await?),
+        tools::DELETE_CLAUDE_CODE_OAUTH_TOKEN => structured(tools::delete_claude_code_oauth_token(state, parameters(request)?).await?),
         other => Err(Failure::Parameters(format!("the keyring has no tool named {other}"))),
     }
 }

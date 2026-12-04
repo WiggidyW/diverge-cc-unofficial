@@ -1,9 +1,9 @@
 //! The keyring's four tools.
 //!
-//! One sets the API key. Three keep the OAuth tokens: list them, add
-//! one, delete one. Nothing here returns a credential: the API key is
-//! never read back, and an OAuth token is listed by its id and its
-//! last four characters.
+//! One sets the Anthropic API key. Three keep the Claude Code OAuth
+//! tokens: list them, add one, delete one. Nothing here returns a
+//! credential: the API key is never read back, and an OAuth token is
+//! listed by its id and its last four characters.
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -11,60 +11,60 @@ use serde::{Deserialize, Serialize};
 use crate::failure::Failure;
 use crate::server::State;
 
-/// `set_api_key`: the tool's name.
-pub const SET_API_KEY: &str = "set_api_key";
+/// `set_anthropic_api_key`: the tool's name.
+pub const SET_ANTHROPIC_API_KEY: &str = "set_anthropic_api_key";
 
-/// `set_api_key`, as `tools/list` states it.
-pub const SET_API_KEY_DESCRIPTION: &str = "Set the Anthropic API key the Claude Code agents sign in with, in place of any that was set \
-before. The key is kept, and is never returned by any tool.";
+/// `set_anthropic_api_key`, as `tools/list` states it.
+pub const SET_ANTHROPIC_API_KEY_DESCRIPTION: &str = "Set the Anthropic API key the Claude Code agents sign in with, in place of \
+any that was set before. The key is kept, and is never returned by any tool.";
 
-/// `list_oauth_tokens`: the tool's name.
-pub const LIST_OAUTH_TOKENS: &str = "list_oauth_tokens";
+/// `list_claude_code_oauth_tokens`: the tool's name.
+pub const LIST_CLAUDE_CODE_OAUTH_TOKENS: &str = "list_claude_code_oauth_tokens";
 
-/// `list_oauth_tokens`, as `tools/list` states it.
-pub const LIST_OAUTH_TOKENS_DESCRIPTION: &str = "List the Claude Code OAuth tokens the Claude Code agents sign in with, oldest first. Each \
-is given by its `id`, which `delete_oauth_token` takes, the last four characters of the token as `ending`, and when it was \
-`added`. The tokens themselves are never returned.";
+/// `list_claude_code_oauth_tokens`, as `tools/list` states it.
+pub const LIST_CLAUDE_CODE_OAUTH_TOKENS_DESCRIPTION: &str = "List the Claude Code OAuth tokens the Claude Code agents sign in with, oldest first. Each is given by its `id`, which `delete_claude_code_oauth_token` takes, the last four characters of the token as `ending`, when it was `added`, and its `usage` in the current interval: the fraction of its subscription `used`, when the interval ends as `resets_at`, when usage was last `reported_at`, and the models it is `exhausted` for. Once the interval has ended, `used` is 0, `resets_at` is null and `exhausted` is empty. The tokens themselves are never returned.";
 
-/// `add_oauth_token`: the tool's name.
-pub const ADD_OAUTH_TOKEN: &str = "add_oauth_token";
+/// `add_claude_code_oauth_token`: the tool's name.
+pub const ADD_CLAUDE_CODE_OAUTH_TOKEN: &str = "add_claude_code_oauth_token";
 
-/// `add_oauth_token`, as `tools/list` states it.
-pub const ADD_OAUTH_TOKEN_DESCRIPTION: &str = "Add one Claude Code OAuth token to the ones the Claude Code agents sign in with. Returns its \
-`id`. A token that is there already is not added twice: its `id` is returned.";
+/// `add_claude_code_oauth_token`, as `tools/list` states it.
+pub const ADD_CLAUDE_CODE_OAUTH_TOKEN_DESCRIPTION: &str = "Add one Claude Code OAuth token, as `claude setup-token` prints one, \
+to the ones the Claude Code agents sign in with. Returns its `id`. A token that is there already is not added twice: its `id` \
+is returned.";
 
-/// `delete_oauth_token`: the tool's name.
-pub const DELETE_OAUTH_TOKEN: &str = "delete_oauth_token";
+/// `delete_claude_code_oauth_token`: the tool's name.
+pub const DELETE_CLAUDE_CODE_OAUTH_TOKEN: &str = "delete_claude_code_oauth_token";
 
-/// `delete_oauth_token`, as `tools/list` states it.
-pub const DELETE_OAUTH_TOKEN_DESCRIPTION: &str = "Delete one Claude Code OAuth token, by the `id` `list_oauth_tokens` gives it.";
+/// `delete_claude_code_oauth_token`, as `tools/list` states it.
+pub const DELETE_CLAUDE_CODE_OAUTH_TOKEN_DESCRIPTION: &str = "Delete one Claude Code OAuth token, by the `id` \
+`list_claude_code_oauth_tokens` gives it.";
 
-/// `set_api_key`'s parameters.
+/// `set_anthropic_api_key`'s parameters.
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-pub struct SetApiKey {
+pub struct SetAnthropicApiKey {
     /// The Anthropic API key. Not empty.
-    pub api_key: String,
+    pub anthropic_api_key: String,
 }
 
-/// `list_oauth_tokens`'s parameters: none.
+/// `list_claude_code_oauth_tokens`'s parameters: none.
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-pub struct ListOauthTokens {}
+pub struct ListClaudeCodeOauthTokens {}
 
-/// `add_oauth_token`'s parameters.
+/// `add_claude_code_oauth_token`'s parameters.
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-pub struct AddOauthToken {
+pub struct AddClaudeCodeOauthToken {
     /// The Claude Code OAuth token. Not empty.
-    pub oauth_token: String,
+    pub claude_code_oauth_token: String,
 }
 
-/// `delete_oauth_token`'s parameters.
+/// `delete_claude_code_oauth_token`'s parameters.
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-pub struct DeleteOauthToken {
-    /// The token's id, as `list_oauth_tokens` gives it.
+pub struct DeleteClaudeCodeOauthToken {
+    /// The token's id, as `list_claude_code_oauth_tokens` gives it.
     pub id: i64,
 }
 
@@ -72,25 +72,45 @@ pub struct DeleteOauthToken {
 #[derive(Debug, Clone, Serialize)]
 pub struct Done {}
 
-/// `list_oauth_tokens`'s answer.
+/// `list_claude_code_oauth_tokens`'s answer.
 #[derive(Debug, Clone, Serialize)]
-pub struct OauthTokens {
+pub struct ClaudeCodeOauthTokens {
     /// The OAuth tokens, oldest first.
-    pub oauth_tokens: Vec<OauthToken>,
+    pub claude_code_oauth_tokens: Vec<ClaudeCodeOauthToken>,
 }
 
 /// One OAuth token, as it is listed.
 #[derive(Debug, Clone, Serialize)]
-pub struct OauthToken {
+pub struct ClaudeCodeOauthToken {
     /// Its id.
     pub id: i64,
     /// The token's last four characters.
     pub ending: String,
     /// When it was added, RFC 3339, in UTC.
     pub added: String,
+    /// What is known of its subscription's usage.
+    pub usage: Usage,
 }
 
-/// `add_oauth_token`'s answer.
+/// What is known of a token's subscription's usage: what the agents
+/// that ran on it last reported.
+#[derive(Debug, Clone, Serialize)]
+pub struct Usage {
+    /// The fraction used, `0` to `1`, in this interval: `0` once its
+    /// reset has passed, and for a token nobody has reported on.
+    pub used: f64,
+    /// When this interval ends and the usage resets, RFC 3339, in
+    /// UTC; `null` where none was reported, and once it has passed.
+    pub resets_at: Option<String>,
+    /// When usage was last reported, RFC 3339, in UTC; `null` for a
+    /// token nobody has reported on.
+    pub reported_at: Option<String>,
+    /// The models the token is refusing for want of usage, in this
+    /// interval: empty once `resets_at` has passed.
+    pub exhausted: Vec<String>,
+}
+
+/// `add_claude_code_oauth_token`'s answer.
 #[derive(Debug, Clone, Serialize)]
 pub struct Added {
     /// The token's id.
@@ -98,30 +118,39 @@ pub struct Added {
 }
 
 /// Set the API key.
-pub async fn set_api_key(state: &State, parameters: SetApiKey) -> Result<Done, Failure> {
-    if parameters.api_key.is_empty() {
-        return Err(Failure::Empty("api_key"));
+pub async fn set_anthropic_api_key(state: &State, parameters: SetAnthropicApiKey) -> Result<Done, Failure> {
+    if parameters.anthropic_api_key.is_empty() {
+        return Err(Failure::Empty("anthropic_api_key"));
     }
-    state.store.set_api_key(state.daemon.client(), &parameters.api_key).await?;
+    state.store.set_api_key(state.daemon.client(), &parameters.anthropic_api_key).await?;
     Ok(Done {})
 }
 
 /// List the OAuth tokens.
-pub async fn list_oauth_tokens(state: &State) -> Result<OauthTokens, Failure> {
+pub async fn list_claude_code_oauth_tokens(state: &State) -> Result<ClaudeCodeOauthTokens, Failure> {
     let listed = state.store.list(state.daemon.client()).await?;
-    Ok(OauthTokens { oauth_tokens: listed.into_iter().map(|token| OauthToken { id: token.id, ending: token.ending, added: token.added }).collect() })
+    let mut claude_code_oauth_tokens = Vec::with_capacity(listed.len());
+    for token in listed {
+        claude_code_oauth_tokens.push(ClaudeCodeOauthToken {
+            id: token.id,
+            ending: token.ending,
+            added: token.added,
+            usage: Usage { used: token.used, resets_at: token.resets_at, reported_at: token.reported_at, exhausted: token.exhausted },
+        });
+    }
+    Ok(ClaudeCodeOauthTokens { claude_code_oauth_tokens })
 }
 
 /// Add an OAuth token.
-pub async fn add_oauth_token(state: &State, parameters: AddOauthToken) -> Result<Added, Failure> {
-    if parameters.oauth_token.is_empty() {
-        return Err(Failure::Empty("oauth_token"));
+pub async fn add_claude_code_oauth_token(state: &State, parameters: AddClaudeCodeOauthToken) -> Result<Added, Failure> {
+    if parameters.claude_code_oauth_token.is_empty() {
+        return Err(Failure::Empty("claude_code_oauth_token"));
     }
-    Ok(Added { id: state.store.add(state.daemon.client(), &parameters.oauth_token).await? })
+    Ok(Added { id: state.store.add(state.daemon.client(), &parameters.claude_code_oauth_token).await? })
 }
 
 /// Delete an OAuth token.
-pub async fn delete_oauth_token(state: &State, parameters: DeleteOauthToken) -> Result<Done, Failure> {
+pub async fn delete_claude_code_oauth_token(state: &State, parameters: DeleteClaudeCodeOauthToken) -> Result<Done, Failure> {
     if state.store.delete(state.daemon.client(), parameters.id).await? {
         Ok(Done {})
     } else {
