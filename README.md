@@ -88,7 +88,7 @@ tokens:
 
 - **The same at the start of a run and in the middle of one.** A
   credential that failed is not tried again in that run. With none
-  left, the run ends on a fatal error.
+  left, the last credential's notification is fatal, and the run ends.
 - **A run that ends well writes the usage it saw** for the token it
   finished on.
 - **A notification names a credential by its place**, such as

@@ -27,10 +27,9 @@ pub enum Error {
     Result(response::result::ResultError),
     /// A credential is done with for this run: see
     /// [`Failure`](super::Failure). The run goes on with the next, so
-    /// this is news, unless it is the last thing the run says.
+    /// this is news; with none left it is the last thing the run
+    /// says, and so its death.
     Credential(Report),
-    /// No credential is left to try.
-    Exhausted,
     /// The tokens' usage could not be written.
     Store(sqlx::Error),
     /// The conversation could not be read back to begin the run
@@ -79,7 +78,6 @@ impl std::fmt::Display for Error {
                 super::Failure::Usage => write!(f, "{} is out of usage for the model {}", report.credential, report.model),
                 _ => write!(f, "{} was refused: authorization failed", report.credential),
             },
-            Error::Exhausted => write!(f, "no credential is left to try"),
             Error::Store(error) => write!(f, "the tokens' usage could not be written: {error}"),
             Error::Continuation(error) => write!(f, "the conversation could not be read back: {error}"),
             Error::Spawn(error) => write!(f, "the next Claude Code process could not be started: {error}"),
@@ -110,10 +108,6 @@ impl Error {
                 "until": report.until,
                 "error": self.to_string(),
             }),
-            Error::Exhausted => serde_json::json!({
-                "kind": "credentials",
-                "error": self.to_string(),
-            }),
             Error::Store(_) => serde_json::json!({
                 "kind": "usage",
                 "error": self.to_string(),
@@ -134,7 +128,7 @@ impl std::error::Error for Error {
             Error::Store(error) => Some(error),
             Error::Continuation(error) => Some(error),
             Error::Spawn(error) => Some(error),
-            Error::RateLimit(_) | Error::Auth(_) | Error::Result(_) | Error::Credential(_) | Error::Exhausted => {
+            Error::RateLimit(_) | Error::Auth(_) | Error::Result(_) | Error::Credential(_) => {
                 None
             }
         }

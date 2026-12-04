@@ -516,8 +516,10 @@ fn read(
             // what is enqueued, so nothing is refused or lost.
             *writer::WRITER.lock().await = writer::Writer::Between;
             let _ = child.kill().await;
+            // Rule 6: with none left the run ends here, and what it
+            // said last is the credential's own failure, which is
+            // therefore the run's death.
             let Some(next) = run.credentials.next() else {
-                yield Err(error::Error::Exhausted);
                 break 'run;
             };
             run.credential = next;
@@ -570,8 +572,9 @@ fn read(
 ///    credential by its place, and the run is carried to a process
 ///    signed in with the next: see [`carry`].
 /// 6. **A credential that failed is not tried again in the run.**
-///    With none left, the run ends on
-///    [`Exhausted`](error::Error::Exhausted).
+///    With none left, the run ends. The last thing it said is then
+///    the last credential's failure, which is the run's death by the
+///    rule every error on the stream follows: fatality is finality.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Failure {
     /// The subscription is out of usage.

@@ -734,13 +734,14 @@ from this image share what they know of each token's usage.
 
 When a token cannot be used, the agent moves on to the next one, and
 to the API key last, even in the middle of a run. You see a
-notification each time, naming the token by its place in your list:
+notification each time, naming the token by its place in your list.
+When it was the last one left to try, that notification is fatal: the
+run has failed.
 
 | notification | what it means |
 |---|---|
 | `"kind": "credential"`, `"problem": "usage"` | That subscription is out of usage for the agent's model. It is not tried again until `until`. |
 | `"kind": "credential"`, `"problem": "authorization"` | That token or key was refused. Replace it: it is tried again at the start of every run. |
-| `"kind": "credentials"` | Nothing is left to try. The run has failed. |
 
 ## What to know before you rely on it
 
