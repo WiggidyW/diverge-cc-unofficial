@@ -40,11 +40,8 @@ const REPOSITORY: &str = "ronald/cc-unofficial-keyring";
 /// it. It is the agent's own to state, and no argument: an agent's
 /// image and its keyring's are released as a pair, the keyring first,
 /// and this is set to what that release published before the agent
-/// is released.
-///
-/// NOT YET SET: no keyring has been released. An agent built with
-/// this value declares an image no registry holds.
-const KEYRING_DIGEST: &str = "sha256:0000000000000000000000000000000000000000000000000000000000000000";
+/// is released. Version 1.0.0.
+const KEYRING_DIGEST: &str = "sha256:18f346109442037ae657fff36ab028b17534bbbf7815768964a1016133906820";
 
 /// The dependency the agent declares: the keyring's image, with
 /// nothing beyond what the image needs, no mount, and as its one

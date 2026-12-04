@@ -180,11 +180,10 @@ it, which it reports message by message.
 
 | image | where | version | digest |
 |---|---|---|---|
-| the keyring | `registry.diverge.network/ronald/cc-unofficial-keyring` | 1.0.0 | not released yet |
-| the agent | `registry.diverge.network/ronald/cc-unofficial-agent` | 1.0.0 | `sha256:bb33cf18b0677fbc12db3073cb3a208beb902faa0c2bb28d4473cbdbb1321b5b` |
+| the keyring | `registry.diverge.network/ronald/cc-unofficial-keyring` | 1.0.0 | `sha256:18f346109442037ae657fff36ab028b17534bbbf7815768964a1016133906820` |
+| the agent | `registry.diverge.network/ronald/cc-unofficial-agent` | 1.0.0 | not released yet |
 
-The agent's 1.0.0 is from before the keyring: it declares none, and
-takes its credentials as arguments. Each image is built for `linux/amd64` and
+Each image is built for `linux/amd64` and
 `linux/arm64`. Each image's document states its arguments in full,
 with their schema:
 
