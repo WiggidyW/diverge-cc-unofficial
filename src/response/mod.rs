@@ -8,17 +8,26 @@
 //! only other transports or flags ever send, because a reader of the
 //! union reads all of it.
 //!
-//! # Strict, deliberately
+//! # Strict about what it knows, and silent about what it does not
 //!
-//! A line that matches no known record fails to parse. The union was
-//! closed against one version of Claude Code, 2.1.246 — and the
-//! source's own schema-escaping emissions (`system/bridge_state`,
-//! `task_progress.workflow_progress`, the `auto` permission mode) are
-//! typed as KNOWN. The image no longer pins that version: it installs
-//! the latest, so a later release may say a record this union does
-//! not know. Such a line is the run's parse error, and no chunk.
-//! Unknown FIELDS pass, as they do through the source's own
-//! non-strict schemas.
+//! The union was typed against one version of Claude Code, 2.1.246 —
+//! and the source's own schema-escaping emissions
+//! (`system/bridge_state`, `task_progress.workflow_progress`, the
+//! `auto` permission mode) are typed as KNOWN. The image no longer
+//! pins that version: it installs the latest, which says kinds of
+//! record this union has never heard of. The rules:
+//!
+//! 1. **A kind this union knows is held to its shape.** A line whose
+//!    `type` is a known record's, and for a `system` record whose
+//!    `subtype` is a known one's, and that does not parse as it, is
+//!    the run's parse error.
+//! 2. **A kind it does not know is skipped**, and is no error: see
+//!    [`unknown`]. Such a record is narration this harness has no use
+//!    for, and an error for it would be a notification on every run,
+//!    and the run's death where it happened to be the last thing
+//!    said.
+//! 3. **Unknown FIELDS pass**, as they do through the source's own
+//!    non-strict schemas.
 //!
 //! # Reading order matters less than it looks
 //!
@@ -31,6 +40,7 @@
 
 pub mod assistant;
 pub mod auth_status;
+pub mod command_lifecycle;
 pub mod control;
 pub mod keep_alive;
 pub mod message;
@@ -92,6 +102,8 @@ pub enum StdoutMessage {
     StreamlinedText(streamlined::StreamlinedText),
     /// The internal terse mode's tool summary record.
     StreamlinedToolUseSummary(streamlined::StreamlinedToolUseSummary),
+    /// One message sent, and how far it has got.
+    CommandLifecycle(command_lifecycle::CommandLifecycle),
 }
 
 impl StdoutMessage {
@@ -131,7 +143,75 @@ impl StdoutMessage {
             | StdoutMessage::ControlCancelRequest(_)
             | StdoutMessage::KeepAlive(_)
             | StdoutMessage::StreamlinedText(_)
-            | StdoutMessage::StreamlinedToolUseSummary(_) => {}
+            | StdoutMessage::StreamlinedToolUseSummary(_)
+            | StdoutMessage::CommandLifecycle(_) => {}
         }
     }
+}
+
+/// Every `type` a record of the union has.
+const TYPES: [&str; 17] = [
+    "system",
+    "assistant",
+    "user",
+    "result",
+    "stream_event",
+    "tool_progress",
+    "tool_use_summary",
+    "rate_limit_event",
+    "auth_status",
+    "prompt_suggestion",
+    "control_request",
+    "control_response",
+    "control_cancel_request",
+    "keep_alive",
+    "streamlined_text",
+    "streamlined_tool_use_summary",
+    "command_lifecycle",
+];
+
+/// Every `subtype` a `system` record of the union has.
+const SYSTEM_SUBTYPES: [&str; 16] = [
+    "init",
+    "compact_boundary",
+    "status",
+    "post_turn_summary",
+    "api_retry",
+    "local_command_output",
+    "hook_started",
+    "hook_progress",
+    "hook_response",
+    "task_started",
+    "task_progress",
+    "task_notification",
+    "session_state_changed",
+    "files_persisted",
+    "elicitation_complete",
+    "bridge_state",
+];
+
+/// What a line says it is, and nothing else of it.
+#[derive(Deserialize)]
+struct Kind {
+    r#type: Option<String>,
+    subtype: Option<String>,
+}
+
+/// Whether `line`, which did not parse as a [`StdoutMessage`], is a
+/// kind of record this union does not know: rule 2 of the module. It
+/// is one where it is a JSON object whose `type` is none of the
+/// union's, or whose `type` is `system` and whose `subtype` is none
+/// of that record's. A line that is no JSON object, or has no `type`,
+/// is not: that is a line gone wrong, and an error.
+pub fn unknown(line: &str) -> bool {
+    let Ok(kind) = serde_json::from_str::<Kind>(line) else {
+        return false;
+    };
+    let Some(r#type) = kind.r#type else {
+        return false;
+    };
+    if !TYPES.contains(&r#type.as_str()) {
+        return true;
+    }
+    r#type == "system" && kind.subtype.is_some_and(|subtype| !SYSTEM_SUBTYPES.contains(&subtype.as_str()))
 }

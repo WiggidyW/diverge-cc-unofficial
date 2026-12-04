@@ -192,7 +192,8 @@ fn effort_flag(effort: Effort) -> &'static str {
 /// prompt's echo, resumed history — taps nothing. The first record naming the session is also captured
 /// by [`session_id::remember`], the harvest's key. Then the
 /// record converts, and every chunk is yielded; a line that failed
-/// to parse is yielded as its error.
+/// to parse is yielded as its error, unless it is a kind of record
+/// this harness does not know, which is skipped.
 ///
 /// # Error-typed records travel as errors; FATALITY IS FINALITY
 ///
@@ -257,6 +258,9 @@ fn read(
             >(&line)
             {
                 Ok(record) => record,
+                // A kind of record this harness does not know is
+                // skipped: see the response module's rules.
+                Err(_) if response::unknown(&line) => continue,
                 Err(parse) => {
                     yield Err(error::Error::Parse(parse));
                     continue;
