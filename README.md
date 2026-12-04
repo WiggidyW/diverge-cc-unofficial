@@ -18,7 +18,6 @@ The agent's template arguments:
 ```json
 {
   "model": "the model to run",
-  "claude_code_oauth_tokens": ["a token from claude setup-token"],
   "keyring_manager": false
 }
 ```
@@ -26,17 +25,14 @@ The agent's template arguments:
 | argument | what it is |
 |---|---|
 | `model` | The model to run. Required. |
-| `claude_code_oauth_tokens` | Subscription tokens, each printed by `claude setup-token`: what Claude Code reads from `CLAUDE_CODE_OAUTH_TOKEN`. Any number. Required, and may be empty where there is an API key. |
-| `anthropic_api_key` | One Anthropic API key: what Claude Code reads from `ANTHROPIC_API_KEY`. Optional. |
 | `keyring_manager` | Whether the agent itself may change the credentials in its keyring. Required. |
 | `tools` | The built-in tools to switch on. Absent, every built-in tool is off. The MCP tools and `Skill` are on regardless. Optional. |
 | `thinking` | Whether to think before answering. Optional. |
 | `effort` | How much effort to spend thinking, with `thinking` on. Optional. |
 | `dependencies` | The tool containers the agent depends on. Optional. |
 
-There must be at least one credential: a token, or the key. The
-credentials are arguments of the template, so whoever may read the
-template's arguments may read them.
+No credential is an argument. What Claude Code signs in with is in the
+agent's keyring: see "Credentials, and how a run chooses one".
 
 ## How it works
 
@@ -65,36 +61,41 @@ template's arguments may read them.
 
 ## Credentials, and how a run chooses one
 
-An agent has any number of subscription tokens and at most one API
-key. A subscription has a usage limit, so runs are spread over the
-tokens:
+The agent holds no credential. Its keyring holds them: any number of
+Claude Code OAuth tokens, each a subscription's, and at most one
+Anthropic API key. A subscription has a usage limit, so runs are
+spread over the tokens.
 
-- **Usage is kept per token, for every agent of the image.** One row a
-  token in the image's database, keyed by the token's SHA-256: the
-  fraction used, when it resets, and the models the token is refusing.
-  It is read and written with no lock; every write is one statement.
-- **Every run works out its own order, at its start.** Tokens are
-  tried lowest usage first, equal usage in random order. A token with
-  no row, or whose reset has passed, counts as unused. A token marked
-  as refusing the agent's model is left out until that lifts. The API
-  key is last.
+- **A run asks the keyring what to try, at its start.** It names its
+  model, and is handed the credentials in the order to try them. The
+  order is the keyring's: tokens lowest usage first, equal usage in
+  random order; a token nobody has reported on, or whose interval has
+  ended, counts as unused; a token exhausted for the model is left
+  out while its interval runs; the API key is last.
 - **Each Claude Code process is given exactly one credential.**
 - **A turn that fails is judged when it ends**, from fields Claude Code
   reports and never from an error's wording:
 
   | failure | what happens |
   |---|---|
-  | out of usage | the token's usage is written, the model is marked refused on it until the reported reset (an hour if none was reported), a notification says so, the next credential is tried |
-  | authorization refused | nothing is written, a notification says so, the next credential is tried |
-  | anything else | the run's own fatal error; nothing else is tried |
+  | out of usage | the keyring is told `usage_limited`, with the usage seen and the reset the refusal named; a notification says so; the next credential is tried |
+  | authorization refused | the keyring is told `authorization_failure`; a notification says so; the next credential is tried |
+  | anything else | the run's own fatal error; the keyring is told nothing, and nothing else is tried |
 
 - **The same at the start of a run and in the middle of one.** A
   credential that failed is not tried again in that run. With none
   left, the last credential's notification is fatal, and the run ends.
-- **A run that ends well writes the usage it saw** for the token it
-  finished on.
-- **A notification names a credential by its place**, such as
-  `claude_code_oauth_tokens[1]`, never by its value.
+- **A run that ends well tells the keyring `success`**, with the usage
+  it saw, for the credential it finished on.
+- **Reports are sent in the background.** A report is started the
+  moment a turn is judged, and the run goes on to its next credential
+  without waiting. Each is tried once. When everything else of the run
+  is done, it waits for them all, whether they got through or not: a
+  lost report costs a usage figure or a line of history, which the
+  next run makes good.
+- **A notification names a credential by its kind and its id in the
+  keyring**, with a token's last four characters, such as
+  `claude_code_oauth_token 3 (…a1b2)`. Never its value.
 
 ### Carrying a run to another credential
 
@@ -145,21 +146,35 @@ it, which it reports message by message.
   also saying whether it was `partial` or up front. A credential's
   runs go with it for good: deleting a token deletes its runs, and
   setting the API key deletes the runs of the key it replaces.
-  Nothing writes a run yet.
 - **A listed token carries its `usage`:** the fraction `used` in the
   current interval, when that interval ends as `resets_at`, when it
   was last `reported_at`, and the models it is `exhausted` for. Once
   `resets_at` has passed, the listing reads `used` 0, `resets_at`
-  null and `exhausted` empty. Nothing writes the usage yet: that is
-  the keyring's API, which is not built.
+  null and `exhausted` empty.
 - **Who is served them.** Every request carries the caller the daemon
   attested. An agent whose image is the Claude Code agent's is served
   the tools only where its template's `keyring_manager` is `true`,
   which the keyring reads from the daemon. Every other caller is
   served them.
-- **The agent does not read the keyring yet.** It declares it every
-  time, and signs in with the credentials of its own arguments, as
-  "Credentials, and how a run chooses one" says.
+- **Its API is how the agent signs in.** Two requests beneath `/api`,
+  which the agent makes through the daemon, and which only an agent
+  of the keyring's image is answered. `keyring_manager` plays no part
+  in them.
+
+  | request | body | answer |
+  |---|---|---|
+  | `POST /api/credentials` | `{"model"}` | `{"credentials": [{"kind", "id", "ending", "credential"}]}`, in the order to try |
+  | `POST /api/reports` | `{"kind", "id", "model", "status", "partial", "usage": {"used", "resets_at"}}` | `204`; `404` where the credential is gone |
+
+  A report records a run of the credential, replaces a token's usage
+  where it carries one, and on `usage_limited` adds the model to the
+  token's `exhausted`. Where a token then has no reset still to come,
+  its interval is taken to end in one hour.
+- **What each side declares.** The keyring's image document states
+  `"api": true`. The agent asks the daemon for `api` over the
+  dependency tools attached to it. The keyring asks for `get` and
+  `arguments` over the templates of the agents attached to it, to read
+  `keyring_manager`.
 
 ## Images
 
@@ -169,7 +184,7 @@ it, which it reports message by message.
 | the agent | `registry.diverge.network/ronald/cc-unofficial-agent` | 1.0.0 | `sha256:bb33cf18b0677fbc12db3073cb3a208beb902faa0c2bb28d4473cbdbb1321b5b` |
 
 The agent's 1.0.0 is from before the keyring: it declares none, and
-takes no `keyring_manager`. Each image is built for `linux/amd64` and
+takes its credentials as arguments. Each image is built for `linux/amd64` and
 `linux/arm64`. Each image's document states its arguments in full,
 with their schema:
 

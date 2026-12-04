@@ -6,26 +6,12 @@
   "schema": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "title": "Agent",
-    "description": "An agent running against Claude Code.\n\nFar fewer knobs than OpenRouter's, and not because anything is\nmissing: Claude Code is an agent harness in its own right, so\nthe sampling decisions OpenRouter exposes are made inside it.\nWhat it does expose is its tools: [`tools`](Self::tools) is the\nexact set of built-ins the model is given, every switch stated,\npassed to Claude Code as `--tools`;\n[`dependencies`](Self::dependencies) is the other kind, the tool\ncontainers the agent asks the caller to run for it.\n\n# Credentials\n\nTwo kinds, each named for the environment variable Claude Code\nreads it from:\n[`claude_code_oauth_tokens`](Self::claude_code_oauth_tokens), any\nnumber of subscription tokens, and\n[`anthropic_api_key`](Self::anthropic_api_key), at most one API\nkey. There is at least one credential: a token, or the key.",
+    "description": "An agent running against Claude Code.\n\nFar fewer knobs than OpenRouter's, and not because anything is\nmissing: Claude Code is an agent harness in its own right, so\nthe sampling decisions OpenRouter exposes are made inside it.\nWhat it does expose is its tools: [`tools`](Self::tools) is the\nexact set of built-ins the model is given, every switch stated,\npassed to Claude Code as `--tools`;\n[`dependencies`](Self::dependencies) is the other kind, the tool\ncontainers the agent asks the caller to run for it.\n\n# Credentials\n\nNone is an argument. What Claude Code signs in with is in the\nagent's keyring, a dependency tool every agent of this image\ndeclares and shares: see [`keyring`](crate::keyring).",
     "type": "object",
     "properties": {
       "model": {
         "description": "The model to run.",
         "type": "string"
-      },
-      "claude_code_oauth_tokens": {
-        "description": "Subscription tokens, each the long-lived token `claude\nsetup-token` prints for a Claude subscription: what Claude Code\nreads from `CLAUDE_CODE_OAUTH_TOKEN`. Any number, in any order;\nnone is empty. A subscription has a usage limit, so several may\nbe given, and a run starts on the least used. The list is\nrequired, and may be empty where there is an\n[`anthropic_api_key`](Self::anthropic_api_key).",
-        "type": "array",
-        "items": {
-          "type": "string"
-        }
-      },
-      "anthropic_api_key": {
-        "description": "An Anthropic API key: what Claude Code reads from\n`ANTHROPIC_API_KEY`. At most one, since a key has no usage\nlimit of a subscription's kind: it is what a run falls back to\nwhen no token will do. Not empty. Absent is none.",
-        "type": [
-          "string",
-          "null"
-        ]
       },
       "keyring_manager": {
         "description": "Whether the agent may manage the credentials in its keyring:\nset the API key, and list, add and delete OAuth tokens. The\nagent has the keyring either way. `false` leaves it no tool of\nthe keyring's to call. Required: neither is the default.",
@@ -64,7 +50,6 @@
     },
     "required": [
       "model",
-      "claude_code_oauth_tokens",
       "keyring_manager"
     ],
     "$defs": {
@@ -644,26 +629,7 @@
           }
         ]
       }
-    },
-    "anyOf": [
-      {
-        "required": [
-          "anthropic_api_key"
-        ],
-        "properties": {
-          "anthropic_api_key": {
-            "type": "string"
-          }
-        }
-      },
-      {
-        "properties": {
-          "claude_code_oauth_tokens": {
-            "minItems": 1
-          }
-        }
-      }
-    ]
+    }
   },
   "memory": 536870912,
   "disk": 1073741824,
@@ -689,7 +655,8 @@ Source: [github.com/WiggidyW/diverge-cc-unofficial](https://github.com/WiggidyW/
 
 ## What you need
 
-A way for Claude Code to sign in, one or both of:
+A way for Claude Code to sign in, put in the agent's keyring. One or
+both of:
 
 - **A Claude subscription.** On any machine where you are signed in,
   run `claude setup-token`. It prints a token that lasts a year.
@@ -702,16 +669,11 @@ A minimal template's arguments:
 ```json
 {
   "model": "the model to run",
-  "claude_code_oauth_tokens": ["a token from claude setup-token"],
   "keyring_manager": false
 }
 ```
 
 - **`model`**, required: the model to run.
-- **`claude_code_oauth_tokens`**, required: your subscription tokens,
-  any number. The list may be empty if you give an
-  `anthropic_api_key`.
-- **`anthropic_api_key`**: one API key.
 - **`keyring_manager`**, required, `true` or `false`: whether the
   agent itself may change the credentials in its keyring. See "The
   keyring" below.
@@ -724,22 +686,24 @@ A minimal template's arguments:
 - **`dependencies`**: more tools for the agent, each a dependency tool
   template.
 
-There must be at least one credential: a token, or the key. Both are
-arguments, so whoever may read the template's arguments may read them.
+No credential is an argument.
 
 ## The keyring
 
 Every agent made from this image comes with a keyring: a tool that
 holds one Anthropic API key and any number of Claude Code OAuth
-tokens, shared by all of them. Its tools set the key, and list, add
-and delete the tokens. None of them shows a credential.
+tokens. All of them share it, and sign in from it. Its tools set the
+key, list, add and delete the tokens, and list the runs made on each.
+None of them shows a credential.
+
+**Put a credential in the keyring before the first run.** An agent
+whose keyring holds none cannot run. Whatever has the keyring's tools
+can add one: an agent with `keyring_manager: true`, or anything else
+that declares the keyring, as its own document says how.
 
 `keyring_manager` decides whether the agent itself gets those tools.
-With `false` it has the keyring and cannot change what is in it. With
-`true` it can.
-
-The agent does not sign in from the keyring yet: it signs in with the
-credentials in its own arguments.
+With `false` it signs in from the keyring and cannot change what is in
+it. With `true` it can.
 
 ## Using it
 
@@ -751,20 +715,21 @@ credentials in its own arguments.
 
 ## Several subscriptions
 
-Give more than one token and the agent spreads its runs over them,
-starting each run on the one with the most usage left. Agents made
-from this image share what they know of each token's usage.
+Put more than one token in the keyring and the agents spread their
+runs over them, starting each run on the one with the most usage
+left.
 
 When a token cannot be used, the agent moves on to the next one, and
 to the API key last, even in the middle of a run. You see a
-notification each time, naming the token by its place in your list.
-When it was the last one left to try, that notification is fatal: the
-run has failed.
+notification each time, naming the credential by its kind, its id in
+the keyring and, for a token, its last four characters. When it was
+the last one left to try, that notification is fatal: the run has
+failed.
 
 | notification | what it means |
 |---|---|
-| `"kind": "credential"`, `"problem": "usage"` | That subscription is out of usage for the agent's model. It is not tried again until `until`. |
-| `"kind": "credential"`, `"problem": "authorization"` | That token or key was refused. Replace it: it is tried again at the start of every run. |
+| `"kind": "credential"`, `"problem": "usage"` | That subscription is out of usage for the agent's model. It is left out until its usage resets. |
+| `"kind": "credential"`, `"problem": "authorization"` | That token or key was refused. Replace it in the keyring: it is tried again at the start of every run. |
 
 ## What to know before you rely on it
 

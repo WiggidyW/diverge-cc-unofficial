@@ -30,7 +30,7 @@
 
 The tool that holds what the **Claude Code agent** signs in with: one Anthropic
 API key, and any number of Claude Code OAuth tokens. Every Claude Code agent
-comes with it, and they all share one.
+comes with it, they all share one, and each run signs in from it.
 
 This image is not made, endorsed or supported by Anthropic.
 
@@ -74,6 +74,10 @@ A listed token looks like this:
   interval.
 - **Once `resets_at` has passed**, `used` is 0, `resets_at` is null and
   `exhausted` is empty.
+
+The agents keep the usage up to date as they run. A run starts on the
+token with the most usage left, and leaves out a token that is
+exhausted for its model.
 
 ## Runs
 
