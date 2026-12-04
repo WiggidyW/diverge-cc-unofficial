@@ -17,19 +17,24 @@ The agent's template arguments:
 
 ```json
 {
-  "model": "the model to run"
+  "model": "the model to run",
+  "claude_code_oauth_tokens": ["a token from claude setup-token"]
 }
 ```
 
 | argument | what it is |
 |---|---|
 | `model` | The model to run. Required. |
+| `claude_code_oauth_tokens` | Subscription tokens, each printed by `claude setup-token`: what Claude Code reads from `CLAUDE_CODE_OAUTH_TOKEN`. Any number. Required, and may be empty where there is an API key. |
+| `anthropic_api_key` | One Anthropic API key: what Claude Code reads from `ANTHROPIC_API_KEY`. Optional. |
 | `tools` | The built-in tools to switch on. Absent, every built-in tool is off. The MCP tools and `Skill` are on regardless. Optional. |
 | `thinking` | Whether to think before answering. Optional. |
 | `effort` | How much effort to spend thinking, with `thinking` on. Optional. |
 | `dependencies` | The tool containers the agent depends on. Optional. |
 
-No argument is a credential: Claude Code logs in by itself.
+There must be at least one credential: a token, or the key. The
+credentials are arguments of the template, so whoever may read the
+template's arguments may read them.
 
 ## How it works
 

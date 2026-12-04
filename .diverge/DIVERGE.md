@@ -6,12 +6,26 @@
   "schema": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "title": "Agent",
-    "description": "An agent running against Claude Code.\n\nFar fewer knobs than OpenRouter's, and not because anything is\nmissing: Claude Code is an agent harness in its own right, so\nthe sampling decisions OpenRouter exposes are made inside it.\nWhat it does expose is its tools: [`tools`](Self::tools) is the\nexact set of built-ins the model is given, every switch stated,\npassed to Claude Code as `--tools`;\n[`dependencies`](Self::dependencies) is the other kind, the tool\ncontainers the agent asks the caller to run for it.\n\n# Credentials\n\nNone: Claude Code logs in by itself, and no argument names a\ncredential.",
+    "description": "An agent running against Claude Code.\n\nFar fewer knobs than OpenRouter's, and not because anything is\nmissing: Claude Code is an agent harness in its own right, so\nthe sampling decisions OpenRouter exposes are made inside it.\nWhat it does expose is its tools: [`tools`](Self::tools) is the\nexact set of built-ins the model is given, every switch stated,\npassed to Claude Code as `--tools`;\n[`dependencies`](Self::dependencies) is the other kind, the tool\ncontainers the agent asks the caller to run for it.\n\n# Credentials\n\nTwo kinds, each named for the environment variable Claude Code\nreads it from:\n[`claude_code_oauth_tokens`](Self::claude_code_oauth_tokens), any\nnumber of subscription tokens, and\n[`anthropic_api_key`](Self::anthropic_api_key), at most one API\nkey. There is at least one credential: a token, or the key.",
     "type": "object",
     "properties": {
       "model": {
         "description": "The model to run.",
         "type": "string"
+      },
+      "claude_code_oauth_tokens": {
+        "description": "Subscription tokens, each the long-lived token `claude\nsetup-token` prints for a Claude subscription: what Claude Code\nreads from `CLAUDE_CODE_OAUTH_TOKEN`. Any number, in any order;\nnone is empty. A subscription has a usage limit, so several may\nbe given, and a run starts on the least used. The list is\nrequired, and may be empty where there is an\n[`anthropic_api_key`](Self::anthropic_api_key).",
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "anthropic_api_key": {
+        "description": "An Anthropic API key: what Claude Code reads from\n`ANTHROPIC_API_KEY`. At most one, since a key has no usage\nlimit of a subscription's kind: it is what a run falls back to\nwhen no token will do. Not empty. Absent is none.",
+        "type": [
+          "string",
+          "null"
+        ]
       },
       "tools": {
         "description": "The switchable built-in tools — each absent or `false` is\noff, and the whole structure absent is every tool off. The\nMCP tools and `Skill` are on regardless; see [`Tools`].",
@@ -45,7 +59,8 @@
       }
     },
     "required": [
-      "model"
+      "model",
+      "claude_code_oauth_tokens"
     ],
     "$defs": {
       "Tools": {
@@ -624,7 +639,26 @@
           }
         ]
       }
-    }
+    },
+    "anyOf": [
+      {
+        "required": [
+          "anthropic_api_key"
+        ],
+        "properties": {
+          "anthropic_api_key": {
+            "type": "string"
+          }
+        }
+      },
+      {
+        "properties": {
+          "claude_code_oauth_tokens": {
+            "minItems": 1
+          }
+        }
+      }
+    ]
   },
   "memory": 536870912,
   "disk": 1073741824,
@@ -656,11 +690,16 @@ A minimal template's arguments:
 
 ```json
 {
-  "model": "the model to run"
+  "model": "the model to run",
+  "claude_code_oauth_tokens": ["a token from claude setup-token"]
 }
 ```
 
 - **`model`**, required: the model to run.
+- **`claude_code_oauth_tokens`**, required: subscription tokens. The
+  list may be empty where there is an `anthropic_api_key`. See
+  "Credentials" below.
+- **`anthropic_api_key`**: an API key. See "Credentials" below.
 - **`tools`**: the built-in tools to switch on. Each one absent or
   `false` is off, and the whole member absent is every built-in tool
   off. The MCP tools and `Skill` are on regardless.
@@ -691,7 +730,18 @@ agent's own, and is never shared.
 
 ## Credentials
 
-None. No argument names a credential: Claude Code logs in by itself.
+Claude Code signs in with what the template gives it. Both are
+arguments, so whoever may read the template's arguments may read them.
+
+- **`claude_code_oauth_tokens`**: subscription tokens, any number. The
+  argument is required, and its list may be empty.
+  Each is the long-lived token that `claude setup-token` prints for a
+  Claude subscription, and is what Claude Code reads from
+  `CLAUDE_CODE_OAUTH_TOKEN`.
+- **`anthropic_api_key`**: one Anthropic API key, optional. It is what
+  Claude Code reads from `ANTHROPIC_API_KEY`.
+
+There must be at least one: a token, or the key.
 
 ## The conversation
 
