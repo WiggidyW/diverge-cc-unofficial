@@ -46,18 +46,18 @@ pub const LIST_CLAUDE_CODE_OAUTH_TOKEN_RUNS: &str = "list_claude_code_oauth_toke
 
 /// `list_claude_code_oauth_token_runs`, as `tools/list` states it.
 pub const LIST_CLAUDE_CODE_OAUTH_TOKEN_RUNS_DESCRIPTION: &str = "List the runs made on one Claude Code OAuth token, by the \
-token's `id`, newest first, at most `limit` of them. Each run has its `id`, when it began as `at`, and its `status`: `success`, \
+token's `id`, newest first, at most `limit` of them. Each run has its `index`, when it began as `at`, and its `status`: `success`, \
 `authorization_failure` or `usage_limited`. A failure also has `partial`: true where the run had gone some way before it \
-failed, false where it failed up front. To read further back, give the `id` of the oldest run you have as `before_id`.";
+failed, false where it failed up front. To read further back, give the `index` of the oldest run you have as `before_index`.";
 
 /// `list_anthropic_api_key_runs`: the tool's name.
 pub const LIST_ANTHROPIC_API_KEY_RUNS: &str = "list_anthropic_api_key_runs";
 
 /// `list_anthropic_api_key_runs`, as `tools/list` states it.
 pub const LIST_ANTHROPIC_API_KEY_RUNS_DESCRIPTION: &str = "List the runs made on the Anthropic API key that is set now, newest \
-first, at most `limit` of them. Each run has its `id`, when it began as `at`, and its `status`: `success`, \
+first, at most `limit` of them. Each run has its `index`, when it began as `at`, and its `status`: `success`, \
 `authorization_failure` or `usage_limited`. A failure also has `partial`: true where the run had gone some way before it \
-failed, false where it failed up front. To read further back, give the `id` of the oldest run you have as `before_id`.";
+failed, false where it failed up front. To read further back, give the `index` of the oldest run you have as `before_index`.";
 
 /// The most runs one call lists.
 const MOST: u32 = 1000;
@@ -100,10 +100,10 @@ pub struct ListClaudeCodeOauthTokenRuns {
     /// The most runs to list: at least 1, and at most 1000.
     #[schemars(range(min = 1, max = 1000))]
     pub limit: u32,
-    /// List only runs older than the run of this id. Absent lists
-    /// from the newest.
+    /// List only runs older than the run of this index. Absent
+    /// lists from the newest.
     #[serde(default)]
-    pub before_id: Option<i64>,
+    pub before_index: Option<i64>,
 }
 
 /// `list_anthropic_api_key_runs`'s parameters.
@@ -113,10 +113,10 @@ pub struct ListAnthropicApiKeyRuns {
     /// The most runs to list: at least 1, and at most 1000.
     #[schemars(range(min = 1, max = 1000))]
     pub limit: u32,
-    /// List only runs older than the run of this id. Absent lists
-    /// from the newest.
+    /// List only runs older than the run of this index. Absent
+    /// lists from the newest.
     #[serde(default)]
-    pub before_id: Option<i64>,
+    pub before_index: Option<i64>,
 }
 
 /// What a tool with nothing to say answers: an empty object.
@@ -219,8 +219,9 @@ pub struct Runs {
 /// One run, as it is listed.
 #[derive(Debug, Clone, Serialize)]
 pub struct Run {
-    /// Its id.
-    pub id: i64,
+    /// Its index: a number that tells it from every other run, and
+    /// grows with time. It is no id: ids are the credentials'.
+    pub index: i64,
     /// When it began, RFC 3339, in UTC.
     pub at: String,
     /// How it ended: `success`, `authorization_failure` or
@@ -234,12 +235,12 @@ pub struct Run {
 
 /// The runs of one credential, as listed: `limit` held to 1 through
 /// [`MOST`].
-async fn runs(state: &State, oauth_token: Option<i64>, before_id: Option<i64>, limit: u32) -> Result<Runs, Failure> {
+async fn runs(state: &State, oauth_token: Option<i64>, before_index: Option<i64>, limit: u32) -> Result<Runs, Failure> {
     if limit == 0 || limit > MOST {
         return Err(Failure::Parameters(format!("`limit` is at least 1 and at most {MOST}")));
     }
-    let listed = state.store.runs(state.daemon.client(), oauth_token, before_id, i64::from(limit)).await?;
-    Ok(Runs { runs: listed.into_iter().map(|run| Run { id: run.id, at: run.at, status: run.status, partial: run.partial }).collect() })
+    let listed = state.store.runs(state.daemon.client(), oauth_token, before_index, i64::from(limit)).await?;
+    Ok(Runs { runs: listed.into_iter().map(|run| Run { index: run.index, at: run.at, status: run.status, partial: run.partial }).collect() })
 }
 
 /// List the runs of one OAuth token.
@@ -247,10 +248,10 @@ pub async fn list_claude_code_oauth_token_runs(state: &State, parameters: ListCl
     if !state.store.exists(state.daemon.client(), parameters.id).await? {
         return Err(Failure::NoToken(parameters.id));
     }
-    runs(state, Some(parameters.id), parameters.before_id, parameters.limit).await
+    runs(state, Some(parameters.id), parameters.before_index, parameters.limit).await
 }
 
 /// List the runs of the API key.
 pub async fn list_anthropic_api_key_runs(state: &State, parameters: ListAnthropicApiKeyRuns) -> Result<Runs, Failure> {
-    runs(state, None, parameters.before_id, parameters.limit).await
+    runs(state, None, parameters.before_index, parameters.limit).await
 }
