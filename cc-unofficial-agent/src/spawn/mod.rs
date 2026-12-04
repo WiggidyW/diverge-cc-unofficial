@@ -54,4 +54,4 @@ mod writer;
 pub use content::blocks;
 pub use enqueue::{Closed, enqueue};
 pub use session_id::{remember, session_id};
-pub use spawn::{Failure, Pools, spawn};
+pub use spawn::{Failure, spawn};

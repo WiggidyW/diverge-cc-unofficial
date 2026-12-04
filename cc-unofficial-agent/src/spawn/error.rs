@@ -30,8 +30,6 @@ pub enum Error {
     /// this is news; with none left it is the last thing the run
     /// says, and so its death.
     Credential(Report),
-    /// The tokens' usage could not be written.
-    Store(sqlx::Error),
     /// The conversation could not be read back to begin the run
     /// again.
     Continuation(crate::continuation::Error),
@@ -43,7 +41,8 @@ pub enum Error {
 /// A credential that failed, named by its place and never its value.
 #[derive(Debug)]
 pub struct Report {
-    /// Where the credential is in the agent's arguments.
+    /// What the credential is called: its kind and its id in the
+    /// keyring, and a token's ending.
     pub credential: String,
     /// How it failed: usage, or authorization.
     pub failure: super::Failure,
@@ -78,7 +77,6 @@ impl std::fmt::Display for Error {
                 super::Failure::Usage => write!(f, "{} is out of usage for the model {}", report.credential, report.model),
                 _ => write!(f, "{} was refused: authorization failed", report.credential),
             },
-            Error::Store(error) => write!(f, "the tokens' usage could not be written: {error}"),
             Error::Continuation(error) => write!(f, "the conversation could not be read back: {error}"),
             Error::Spawn(error) => write!(f, "the next Claude Code process could not be started: {error}"),
         }
@@ -108,10 +106,6 @@ impl Error {
                 "until": report.until,
                 "error": self.to_string(),
             }),
-            Error::Store(_) => serde_json::json!({
-                "kind": "usage",
-                "error": self.to_string(),
-            }),
             Error::Continuation(error) => error.message(),
             Error::Spawn(_) => serde_json::json!({
                 "kind": "spawn",
@@ -125,7 +119,6 @@ impl std::error::Error for Error {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
             Error::Parse(error) => Some(error),
-            Error::Store(error) => Some(error),
             Error::Continuation(error) => Some(error),
             Error::Spawn(error) => Some(error),
             Error::RateLimit(_) | Error::Auth(_) | Error::Result(_) | Error::Credential(_) => {

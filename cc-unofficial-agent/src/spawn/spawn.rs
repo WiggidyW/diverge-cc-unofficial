@@ -16,9 +16,9 @@ use uuid::Uuid;
 use crate::agent::{Agent, Effort, Tools};
 use crate::claim::Claim;
 use crate::continuation::Continuation;
-use crate::credentials::store;
 use crate::credentials::usage::{Usage, fullest};
 use crate::credentials::{Credential, Kind};
+use crate::keyring;
 use crate::response;
 
 use super::error;
@@ -58,7 +58,7 @@ pub async fn spawn(
     blocks: Vec<stdin::Block>,
     claim: Claim,
     credentials: Vec<Credential>,
-    pools: Pools,
+    instance: PgPool,
 ) -> io::Result<
     impl Stream<Item = Result<AgenticLoopChunk, error::Error>> + Send,
 > {
@@ -90,17 +90,8 @@ pub async fn spawn(
             return Err(error);
         }
     };
-    let run = Run { agent, session_id, credential, credentials, pools };
+    let run = Run { agent, session_id, credential, credentials, instance };
     Ok(read(child_stdout, child, claim, messages, run))
-}
-
-/// The databases a run reaches while it streams.
-pub struct Pools {
-    /// The image's, where the tokens' usage is kept: absent where the
-    /// agent has no token, and nothing is kept.
-    pub image: Option<PgPool>,
-    /// The agent's own, where the conversation is saved.
-    pub instance: PgPool,
 }
 
 /// What a run carries from one process to the next.
@@ -114,8 +105,8 @@ struct Run {
     credential: Credential,
     /// The credentials not yet tried, in order.
     credentials: std::vec::IntoIter<Credential>,
-    /// The databases.
-    pools: Pools,
+    /// The agent's own database, where the conversation is saved.
+    instance: PgPool,
 }
 
 /// Start one Claude Code process, signed in with `credential`, hand it
@@ -320,6 +311,8 @@ fn read(
         // Whether Claude Code has spoken in this run: what decides
         // how the run is carried to another process.
         let mut progressed = false;
+        // The reports started, each a task: see [`reported`].
+        let mut reports: Vec<tokio::task::JoinHandle<()>> = Vec::new();
         // One process after another: see [`Failure`].
         'run: loop {
             let mut lines = BufReader::new(child_stdout).lines();
@@ -449,15 +442,20 @@ fn read(
                         // Rule 2 or 3: nothing of the failed turn is
                         // said. The credential is done with.
                         switch = Some(failure);
-                        if failure == Failure::Usage {
-                            if let Some(pool) = &run.pools.image
-                                && let Err(error) = store::refused(pool, &run.credential.hash(), usage, &run.agent.model, turn.refused_until.flatten()).await
-                            {
-                                yield Err(error::Error::Store(error));
-                            }
-                        }
+                        // The keyring is told, on a task of its own:
+                        // the run does not wait for it. See
+                        // [`reported`].
+                        let limited = failure == Failure::Usage;
+                        reports.push(tokio::spawn(keyring::report(keyring::Report {
+                            kind: run.credential.kind,
+                            id: run.credential.id,
+                            model: run.agent.model.clone(),
+                            status: if limited { keyring::Status::UsageLimited } else { keyring::Status::AuthorizationFailure },
+                            partial: Some(progressed),
+                            usage: if limited { Some(refused(usage, turn.refused_until.flatten())) } else { usage },
+                        })));
                         yield Err(error::Error::Credential(error::Report {
-                            credential: run.credential.place.clone(),
+                            credential: run.credential.name(),
                             failure,
                             model: run.agent.model.clone(),
                             until: turn.refused_until.flatten(),
@@ -499,15 +497,18 @@ fn read(
             }
             let Some(_failure) = switch else {
                 // The run is over: Claude Code went idle, or its
-                // output ended. A run that ended well leaves its
-                // token's usage for the next run to choose by.
-                if ended
-                    && run.credential.kind == Kind::Token
-                    && let Some(pool) = &run.pools.image
-                    && let Some(usage) = usage
-                    && let Err(error) = store::used(pool, &run.credential.hash(), usage).await
-                {
-                    yield Err(error::Error::Store(error));
+                // output ended. A run that ended well tells the
+                // keyring so, with the usage it saw, for the next run
+                // to be ordered by.
+                if ended {
+                    reports.push(tokio::spawn(keyring::report(keyring::Report {
+                        kind: run.credential.kind,
+                        id: run.credential.id,
+                        model: run.agent.model.clone(),
+                        status: keyring::Status::Success,
+                        partial: None,
+                        usage,
+                    })));
                 }
                 break 'run;
             };
@@ -545,7 +546,35 @@ fn read(
         // Stopped, and not waited for to stop by itself: a background
         // task can keep Claude Code up after its turn has ended.
         let _ = child.kill().await;
+        // Last of all: see [`reported`].
+        reported(reports).await;
     }
+}
+
+/// Wait for every report the run started. The rules:
+///
+/// 1. **A report is started the moment a credential's turn is
+///    judged, and not waited for there.** The run goes on to its next
+///    credential at once: waiting would slow every switch for no
+///    reason.
+/// 2. **They are all waited for here, once, when everything else of
+///    the run is done**, however the run ended. So the run does not
+///    end with a report still on its way.
+/// 3. **Whether a report got through is not asked.** Each is tried
+///    once; one that failed is lost, and the run ends as it would
+///    have.
+async fn reported(reports: Vec<tokio::task::JoinHandle<()>>) {
+    for report in reports {
+        let _ = report.await;
+    }
+}
+
+/// The usage a refused token reports: what the run saw of it, with
+/// the reset the refusal itself named where it named one, since that
+/// is the limit that refused. A run that saw no fraction reports the
+/// token as full: it is refusing.
+fn refused(usage: Option<Usage>, until: Option<f64>) -> Usage {
+    Usage { used: usage.map_or(1.0, |usage| usage.used), resets_at: until.or(usage.and_then(|usage| usage.resets_at)) }
 }
 
 /// Why a turn failed, as far as the credential goes.
@@ -558,14 +587,15 @@ fn read(
 ///    API's failure standing in for an answer — is held, since a turn
 ///    may outlive it.
 /// 2. **[`Usage`](Failure::Usage): the subscription is out of usage.**
-///    The token's usage is written, the agent's model is marked
-///    refused on it until the reset the refusal reported, and the
-///    next credential is tried.
+///    The keyring is told, with the usage the run saw and the reset
+///    the refusal named, and the next credential is tried.
 /// 3. **[`Authorization`](Failure::Authorization): the credential was
-///    refused.** Nothing is written, so it is tried again by the next
-///    run, and the next credential is tried.
+///    refused.** The keyring is told, which changes nothing of how
+///    the credential is ordered: it is tried again by the next run.
+///    The next credential is tried.
 /// 4. **[`Other`](Failure::Other): anything else.** The credential is
-///    not at fault, and nothing else is tried: the failure is the
+///    not at fault, the keyring is told nothing, and nothing else is
+///    tried: the failure is the
 ///    run's own, said as it always was.
 /// 5. **A switch is the same at the start of a run and in the middle
 ///    of one**: the process is stopped, a notification names the
@@ -618,7 +648,7 @@ impl Evidence {
         let authorization = self.unauthorized
             || self.stand_in == Some(AssistantMessageError::AuthenticationFailed)
             || status == Some(401);
-        if usage && kind == Kind::Token {
+        if usage && kind == Kind::ClaudeCodeOauthToken {
             Failure::Usage
         } else if authorization && !usage {
             Failure::Authorization
@@ -668,7 +698,7 @@ async fn carry(run: &Run, progressed: bool) -> Result<Option<String>, error::Err
     ledger::restart().await;
     match &run.session_id {
         Some(session_id) => {
-            if let Some(continuation) = Continuation::load(&run.pools.instance).await.map_err(error::Error::Continuation)? {
+            if let Some(continuation) = Continuation::load(&run.instance).await.map_err(error::Error::Continuation)? {
                 continuation.write().await.map_err(error::Error::Spawn)?;
             }
             Ok(Some(session_id.clone()))

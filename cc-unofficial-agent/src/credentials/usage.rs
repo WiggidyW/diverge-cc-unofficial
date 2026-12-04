@@ -1,14 +1,17 @@
 //! How much of a subscription is used, as a run reports it.
 
+use serde::Serialize;
+
 use crate::response::rate_limit_event::RateLimitInfo;
 
 /// How much of a subscription is used: one fraction, and when it
 /// resets.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 pub struct Usage {
     /// The fraction used, `0` to `1`.
     pub used: f64,
     /// When it resets, epoch seconds, where the record said.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub resets_at: Option<f64>,
 }
 

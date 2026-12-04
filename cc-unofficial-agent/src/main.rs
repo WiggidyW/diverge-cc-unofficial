@@ -182,8 +182,8 @@ async fn serve() {
 /// content Claude Code cannot take — audio, an image in a format the
 /// API does not read, a binary resource that is not such an image
 /// (`400`, the whole message refused; an empty one would hang the
-/// turn forever waiting); the tokens' usage not read, or every token
-/// out of usage with no API key to fall back to (`500`); a database
+/// turn forever waiting); the keyring not reached, or holding no
+/// credential to try (`500`); a database
 /// that will not answer, or a session
 /// row that will not open (`500`); a subprocess that will not start
 /// (`500`); and the stream's FIRST item, pulled before the response
@@ -303,38 +303,17 @@ async fn run(
         },
     };
 
-    // The credentials, in the order this run tries them: worked out
-    // now, from the tokens' usage as the image's database has it,
-    // and again at the start of every run. An agent with no token
-    // keeps no usage, and reaches no database for it.
-    let image = if agent.claude_code_oauth_tokens.is_empty() {
-        None
-    } else {
-        match credentials::connect(&client).await {
-            Ok(image) => Some(image),
-            Err(error) => {
-                return Err((
-                    StatusCode::INTERNAL_SERVER_ERROR,
-                    Json(serde_json::json!({
-                        "kind": "usage",
-                        "error": error.to_string(),
-                    })),
-                ));
-            }
-        }
-    };
-    let order = match &image {
-        Some(image) => credentials::order(image, &agent).await,
-        None => Ok(credentials::key(&agent)),
-    };
-    let order = match order {
+    // The credentials, in the order this run tries them: the
+    // keyring's to say, asked now, and again at the start of every
+    // run.
+    let order = match keyring::credentials(&agent.model).await {
         Ok(order) => order,
         Err(error) => {
             return Err((
                 StatusCode::INTERNAL_SERVER_ERROR,
                 Json(serde_json::json!({
-                    "kind": "usage",
-                    "error": error.to_string(),
+                    "kind": "keyring",
+                    "error": error,
                 })),
             ));
         }
@@ -344,13 +323,12 @@ async fn run(
             StatusCode::INTERNAL_SERVER_ERROR,
             Json(serde_json::json!({
                 "kind": "credentials",
-                "error": "every token is out of usage for this model, and there is no API key",
+                "error": "the keyring holds no credential to try for this model: no token with usage left, and no API key",
             })),
         ));
     }
 
-    let pools = spawn::Pools { image, instance: pool.clone() };
-    let stream = match spawn::spawn(agent, session_id, request.messages, blocks, claim, order, pools).await {
+    let stream = match spawn::spawn(agent, session_id, request.messages, blocks, claim, order, pool.clone()).await {
         Ok(stream) => stream,
         Err(error) => {
             return Err((
@@ -433,8 +411,7 @@ async fn run(
 
 /// `POST /register`: the `arguments`, the agent, once, for the container's life.
 ///
-/// A value this image will not take, one with an empty credential, or
-/// one with no credential at all is `400`; an agent already
+/// A value this image will not take is `400`; an agent already
 /// registered is `409`, whatever the second carries — the agent
 /// never changes. `200`, with the tools the agent depends on passed
 /// back, is the agent held. It answers at once: putting Claude Code
@@ -453,38 +430,21 @@ async fn register(State(client): State<Arc<Client>>, Json(request): Json<registe
             ));
         }
     };
-    if agent.claude_code_oauth_tokens.iter().any(String::is_empty) {
-        return Err((
-            StatusCode::BAD_REQUEST,
-            Json(serde_json::json!({
-                "kind": "agent",
-                "error": "a token of `claude_code_oauth_tokens` is empty",
-            })),
-        ));
-    }
-    if agent.anthropic_api_key.as_deref() == Some("") {
-        return Err((
-            StatusCode::BAD_REQUEST,
-            Json(serde_json::json!({
-                "kind": "agent",
-                "error": "the argument `anthropic_api_key` is empty",
-            })),
-        ));
-    }
-    if agent.claude_code_oauth_tokens.is_empty() && agent.anthropic_api_key.is_none() {
-        return Err((
-            StatusCode::BAD_REQUEST,
-            Json(serde_json::json!({
-                "kind": "agent",
-                "error": "no credential: give `anthropic_api_key`, or at least one of `claude_code_oauth_tokens`",
-            })),
-        ));
-    }
     // The agent's keyring first, then every dependency its arguments
     // list, in their order. One listed that is the keyring itself is
-    // declared once. The agent does not read the keyring yet: it
-    // signs in with the credentials of its own arguments.
-    let keyring = keyring::dependency(&request.image);
+    // declared once.
+    let keyring = match keyring::declare(&request.image) {
+        Ok(keyring) => keyring,
+        Err(error) => {
+            return Err((
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(serde_json::json!({
+                    "kind": "keyring",
+                    "error": error.to_string(),
+                })),
+            ));
+        }
+    };
     let mut dependencies = agent.dependencies.clone();
     dependencies.retain(|listed| listed != &keyring);
     dependencies.insert(0, keyring);
@@ -494,7 +454,7 @@ async fn register(State(client): State<Arc<Client>>, Json(request): Json<registe
             tokio::spawn(async move {
                 let _ = install::prepared(&client).await;
             });
-            Ok((StatusCode::OK, Json(Response { dependencies, permissions: Vec::new() })))
+            Ok((StatusCode::OK, Json(Response { dependencies, permissions: keyring::permissions() })))
         }
         Err(_) => Err((
             StatusCode::CONFLICT,
