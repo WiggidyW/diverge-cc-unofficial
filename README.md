@@ -124,7 +124,7 @@ it, which it reports message by message.
 
 | version | digest |
 |---|---|
-| 1.0.0 | not released yet |
+| 1.0.0 | `sha256:bb33cf18b0677fbc12db3073cb3a208beb902faa0c2bb28d4473cbdbb1321b5b` |
 
 [The image's document](.diverge/DIVERGE.md) states its arguments in
 full, with their schema.
