@@ -35,6 +35,13 @@ pub struct Server {
     state: Arc<State>,
 }
 
+impl Server {
+    /// The state, which the API's routes share with the tools.
+    pub fn state(&self) -> Arc<State> {
+        Arc::clone(&self.state)
+    }
+}
+
 /// The instructions a caller's MCP client is handed on connecting.
 const INSTRUCTIONS: &str = "The keyring holds the credentials the Claude Code agents sign in with: one Anthropic API key, and any \
 number of Claude Code OAuth tokens. `set_anthropic_api_key` sets the key. `list_claude_code_oauth_tokens`, `add_claude_code_oauth_token` and `delete_claude_code_oauth_token` \

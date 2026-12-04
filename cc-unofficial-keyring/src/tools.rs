@@ -233,25 +233,30 @@ pub struct Run {
     pub partial: Option<bool>,
 }
 
-/// The runs of one credential, as listed: `limit` held to 1 through
-/// [`MOST`].
-async fn runs(state: &State, oauth_token: Option<i64>, before_index: Option<i64>, limit: u32) -> Result<Runs, Failure> {
+/// `limit`, held to 1 through [`MOST`].
+fn limit(limit: u32) -> Result<i64, Failure> {
     if limit == 0 || limit > MOST {
         return Err(Failure::Parameters(format!("`limit` is at least 1 and at most {MOST}")));
     }
-    let listed = state.store.runs(state.daemon.client(), oauth_token, before_index, i64::from(limit)).await?;
-    Ok(Runs { runs: listed.into_iter().map(|run| Run { index: run.index, at: run.at, status: run.status, partial: run.partial }).collect() })
+    Ok(i64::from(limit))
+}
+
+/// Runs, as they are listed.
+fn listed(runs: Vec<crate::store::Run>) -> Runs {
+    Runs { runs: runs.into_iter().map(|run| Run { index: run.index, at: run.at, status: run.status, partial: run.partial }).collect() }
 }
 
 /// List the runs of one OAuth token.
 pub async fn list_claude_code_oauth_token_runs(state: &State, parameters: ListClaudeCodeOauthTokenRuns) -> Result<Runs, Failure> {
+    let limit = limit(parameters.limit)?;
     if !state.store.exists(state.daemon.client(), parameters.id).await? {
         return Err(Failure::NoToken(parameters.id));
     }
-    runs(state, Some(parameters.id), parameters.before_index, parameters.limit).await
+    Ok(listed(state.store.runs_of_oauth_token(state.daemon.client(), parameters.id, parameters.before_index, limit).await?))
 }
 
-/// List the runs of the API key.
+/// List the runs of the API key that is set now.
 pub async fn list_anthropic_api_key_runs(state: &State, parameters: ListAnthropicApiKeyRuns) -> Result<Runs, Failure> {
-    runs(state, None, parameters.before_index, parameters.limit).await
+    let limit = limit(parameters.limit)?;
+    Ok(listed(state.store.runs_of_api_key(state.daemon.client(), parameters.before_index, limit).await?))
 }
