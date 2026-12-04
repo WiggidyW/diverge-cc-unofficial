@@ -19,12 +19,34 @@ use super::{Effort, Tools};
 ///
 /// # Credentials
 ///
-/// None: Claude Code logs in by itself, and no argument names a
-/// credential.
+/// Two kinds, each named for the environment variable Claude Code
+/// reads it from:
+/// [`claude_code_oauth_tokens`](Self::claude_code_oauth_tokens), any
+/// number of subscription tokens, and
+/// [`anthropic_api_key`](Self::anthropic_api_key), at most one API
+/// key. There is at least one credential: a token, or the key.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema, Default)]
+#[schemars(extend("anyOf" = [
+    { "required": ["anthropic_api_key"], "properties": { "anthropic_api_key": { "type": "string" } } },
+    { "properties": { "claude_code_oauth_tokens": { "minItems": 1 } } }
+]))]
 pub struct Agent {
     /// The model to run.
     pub model: String,
+    /// Subscription tokens, each the long-lived token `claude
+    /// setup-token` prints for a Claude subscription: what Claude Code
+    /// reads from `CLAUDE_CODE_OAUTH_TOKEN`. Any number, in any order;
+    /// none is empty. A subscription has a usage limit, so several may
+    /// be given, and a run starts on the least used. The list is
+    /// required, and may be empty where there is an
+    /// [`anthropic_api_key`](Self::anthropic_api_key).
+    pub claude_code_oauth_tokens: Vec<String>,
+    /// An Anthropic API key: what Claude Code reads from
+    /// `ANTHROPIC_API_KEY`. At most one, since a key has no usage
+    /// limit of a subscription's kind: it is what a run falls back to
+    /// when no token will do. Not empty. Absent is none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub anthropic_api_key: Option<String>,
     /// The switchable built-in tools — each absent or `false` is
     /// off, and the whole structure absent is every tool off. The
     /// MCP tools and `Skill` are on regardless; see [`Tools`].

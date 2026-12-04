@@ -382,7 +382,8 @@ async fn run(
 
 /// `POST /register`: the `arguments`, the agent, once, for the container's life.
 ///
-/// A value this image will not take is `400`; an agent already
+/// A value this image will not take, one with an empty credential, or
+/// one with no credential at all is `400`; an agent already
 /// registered is `409`, whatever the second carries — the agent
 /// never changes. `200`, with the tools the agent depends on passed
 /// back, is the agent held. It answers at once: putting Claude Code
@@ -401,6 +402,33 @@ async fn register(State(client): State<Arc<Client>>, Json(request): Json<registe
             ));
         }
     };
+    if agent.claude_code_oauth_tokens.iter().any(String::is_empty) {
+        return Err((
+            StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({
+                "kind": "agent",
+                "error": "a token of `claude_code_oauth_tokens` is empty",
+            })),
+        ));
+    }
+    if agent.anthropic_api_key.as_deref() == Some("") {
+        return Err((
+            StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({
+                "kind": "agent",
+                "error": "the argument `anthropic_api_key` is empty",
+            })),
+        ));
+    }
+    if agent.claude_code_oauth_tokens.is_empty() && agent.anthropic_api_key.is_none() {
+        return Err((
+            StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({
+                "kind": "agent",
+                "error": "no credential: give `anthropic_api_key`, or at least one of `claude_code_oauth_tokens`",
+            })),
+        ));
+    }
     let dependencies = agent.dependencies.clone();
     match registration::register(agent) {
         Ok(()) => {
