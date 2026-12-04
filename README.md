@@ -181,7 +181,7 @@ it, which it reports message by message.
 | image | where | version | digest |
 |---|---|---|---|
 | the keyring | `registry.diverge.network/ronald/cc-unofficial-keyring` | 1.0.0 | `sha256:18f346109442037ae657fff36ab028b17534bbbf7815768964a1016133906820` |
-| the agent | `registry.diverge.network/ronald/cc-unofficial-agent` | 1.0.0 | not released yet |
+| the agent | `registry.diverge.network/ronald/cc-unofficial-agent` | 1.0.0 | `sha256:5f635b405b038c255edaaeb384292806b3916133c03c3c8f4b286c8def0b2f9c` |
 
 Each image is built for `linux/amd64` and
 `linux/arm64`. Each image's document states its arguments in full,
