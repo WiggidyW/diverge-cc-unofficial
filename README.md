@@ -146,6 +146,12 @@ platforms on their own runners, pushes them, and tags the pair with the
 version and `latest`. It signs in with no secret: the registry
 repository lists this GitHub repository as a publisher.
 
+The release also tells the registry which version of Diverge the image
+is built for: the version of the `diverge-sdk` dependency in
+`Cargo.toml`. The dependency must name one version, as `"1.0.2"` or
+`{ version = "1.0.2" }` do: a range, or a `git` or `path` dependency
+with no version, stops the run before the build.
+
 ## License
 
 MIT. See [LICENSE](LICENSE).
