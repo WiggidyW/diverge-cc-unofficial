@@ -728,7 +728,7 @@ failed.
 
 | notification | what it means |
 |---|---|
-| `"kind": "credential"`, `"problem": "usage"` | That subscription is out of usage for the agent's model. It is left out until its usage resets. |
+| `"kind": "credential"`, `"problem": "usage"` | That subscription is out of usage for the agent's model, and is left out until its usage resets; or that credential's account is out of credits. |
 | `"kind": "credential"`, `"problem": "authorization"` | That token or key was refused. Replace it in the keyring: it is tried again at the start of every run. |
 
 ## What to know before you rely on it

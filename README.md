@@ -78,7 +78,7 @@ spread over the tokens.
 
   | failure | what happens |
   |---|---|
-  | out of usage | the keyring is told `usage_limited`, with the usage seen and the reset the refusal named; a notification says so; the next credential is tried |
+  | out of usage: a token at its subscription's limit, or either credential's account out of credits (`billing_error`) | the keyring is told `usage_limited`, a token's with the usage seen and the reset the refusal named; a notification says so; the next credential is tried |
   | authorization refused | the keyring is told `authorization_failure`; a notification says so; the next credential is tried |
   | anything else | the run's own fatal error; the keyring is told nothing, and nothing else is tried |
 

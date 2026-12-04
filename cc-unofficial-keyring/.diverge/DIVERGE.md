@@ -93,7 +93,7 @@ read further back, give the `index` of the oldest run you have as
 |---|---|
 | `success` | the run worked |
 | `authorization_failure` | the credential was refused |
-| `usage_limited` | the subscription was out of usage |
+| `usage_limited` | out of usage: a token's subscription at its limit, or the account out of credits. For the API key, always credits |
 
 A failure also has `partial`: `true` if the run had gone some way
 before it failed, `false` if it failed up front.

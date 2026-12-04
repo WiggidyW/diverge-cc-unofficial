@@ -452,7 +452,12 @@ fn read(
                             model: run.agent.model.clone(),
                             status: if limited { keyring::Status::UsageLimited } else { keyring::Status::AuthorizationFailure },
                             partial: Some(progressed),
-                            usage: if limited { Some(refused(usage, turn.refused_until.flatten())) } else { usage },
+                            // An API key has no usage to report.
+                            usage: match (run.credential.kind, limited) {
+                                (Kind::AnthropicApiKey, _) => None,
+                                (_, true) => Some(refused(usage, turn.refused_until.flatten())),
+                                (_, false) => usage,
+                            },
                         })));
                         yield Err(error::Error::Credential(error::Report {
                             credential: run.credential.name(),
@@ -586,9 +591,11 @@ fn refused(usage: Option<Usage>, until: Option<f64>) -> Usage {
 ///    What it says of failing meanwhile — a rate limit refusing, the
 ///    API's failure standing in for an answer — is held, since a turn
 ///    may outlive it.
-/// 2. **[`Usage`](Failure::Usage): the subscription is out of usage.**
-///    The keyring is told, with the usage the run saw and the reset
-///    the refusal named, and the next credential is tried.
+/// 2. **[`Usage`](Failure::Usage): out of usage**: a subscription's
+///    limit, or the account's credits, an API key's among them. See
+///    [`Evidence::judge`]. The keyring is told, with a token's usage
+///    as the run saw it and the reset the refusal named, and the next
+///    credential is tried.
 /// 3. **[`Authorization`](Failure::Authorization): the credential was
 ///    refused.** The keyring is told, which changes nothing of how
 ///    the credential is ordered: it is tried again by the next run.
@@ -634,23 +641,37 @@ impl Evidence {
     /// status, for a credential of `kind`.
     ///
     /// Read from what Claude Code reports in fields, never from an
-    /// error's wording. Usage is looked for first: a refused rate
-    /// limit, the API failure `rate_limit`, or the status `429`. Then
-    /// authorization: a failed authentication, the API failure
-    /// `authentication_failed`, or the status `401`. An API key has
-    /// no usage of a subscription's kind, so for one a rate limit is
-    /// [`Other`](Failure::Other).
+    /// error's wording. The rules:
+    ///
+    /// 1. **Out of credits is usage, for either kind.** The API
+    ///    failure `billing_error` is the account with nothing left to
+    ///    spend: a subscription's extra usage spent, or an API key's
+    ///    credits. Credits do not reset by themselves, but a key out
+    ///    of them is out of usage all the same, and is told so.
+    /// 2. **A subscription's limit is usage, for a token alone**: a
+    ///    refused rate limit, the API failure `rate_limit`, or the
+    ///    status `429`. An API key has no limit of that kind, so for
+    ///    one these are the API throttling it, and are
+    ///    [`Other`](Failure::Other).
+    /// 3. **Then authorization**: a failed authentication, the API
+    ///    failure `authentication_failed`, or the status `401`, where
+    ///    neither rule above holds.
     fn judge(&self, status: Option<i64>, kind: Kind) -> Failure {
         use response::assistant::AssistantMessageError;
-        let usage = self.refused_until.is_some()
+        // Rule 1.
+        let credits = self.stand_in == Some(AssistantMessageError::BillingError);
+        // Rule 2.
+        let limit = self.refused_until.is_some()
             || self.stand_in == Some(AssistantMessageError::RateLimit)
             || status == Some(429);
+        let usage = credits || (limit && kind == Kind::ClaudeCodeOauthToken);
+        // Rule 3.
         let authorization = self.unauthorized
             || self.stand_in == Some(AssistantMessageError::AuthenticationFailed)
             || status == Some(401);
-        if usage && kind == Kind::ClaudeCodeOauthToken {
+        if usage {
             Failure::Usage
-        } else if authorization && !usage {
+        } else if authorization && !limit {
             Failure::Authorization
         } else {
             Failure::Other

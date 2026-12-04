@@ -74,7 +74,7 @@ impl std::fmt::Display for Error {
                 error.errors.join("; ")
             ),
             Error::Credential(report) => match report.failure {
-                super::Failure::Usage => write!(f, "{} is out of usage for the model {}", report.credential, report.model),
+                super::Failure::Usage => write!(f, "{} is out of usage for the model {}: its limit is reached, or its credits are spent", report.credential, report.model),
                 _ => write!(f, "{} was refused: authorization failed", report.credential),
             },
             Error::Continuation(error) => write!(f, "the conversation could not be read back: {error}"),
