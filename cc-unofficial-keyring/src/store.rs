@@ -1,7 +1,7 @@
 //! The credentials, in the tool's database.
 //!
-//! Two tables: the one API key, and the OAuth tokens, each with what
-//! is known of its usage. The database is the tool's `template` one:
+//! Three tables: the one API key, the OAuth tokens, each with what
+//! is known of its usage, and the runs made on either. The database is the tool's `template` one:
 //! the tool is one container for every agent that declares its
 //! template, and runs for no one agent, so it has no `instance`
 //! database, and its template's is its alone.
@@ -12,6 +12,13 @@ use sqlx::postgres::PgPoolOptions;
 use tokio::sync::OnceCell;
 
 use crate::failure::Failure;
+
+/// A time as it is listed: RFC 3339, in UTC, to the second.
+macro_rules! listed_time {
+    ($column:literal) => {
+        concat!("to_char(", $column, " at time zone 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"')")
+    };
+}
 
 /// Every statement that readies the store, in order: each table made
 /// where absent, so readying it again is nothing. The rules:
@@ -27,7 +34,16 @@ use crate::failure::Failure;
 ///    `resets_at` has passed, the token has used nothing, refuses no
 ///    model, and has no reset to state, whatever the row still
 ///    holds: the row is read by that rule, and not rewritten.
-const STATEMENTS: [&str; 2] = [
+/// 5. **A run is one row**, of the credential it was made on: an
+///    OAuth token's, by the token's id, or the API key's, with none.
+///    Its `status` is `success`, `authorization_failure` or
+///    `usage_limited`, and a failure states whether the run had gone
+///    some way first, `partial`, or failed up front; a success states
+///    neither.
+/// 6. **A credential's runs go with it, for good.** Deleting an OAuth
+///    token deletes its runs, by the reference; setting the API key
+///    deletes the runs of the key it replaces: see [`SET_API_KEY`].
+const STATEMENTS: [&str; 4] = [
     "create table if not exists cc_api_key (
         id smallint primary key check (id = 1),
         api_key text not null
@@ -41,18 +57,37 @@ const STATEMENTS: [&str; 2] = [
         reported_at timestamptz,
         exhausted text[] not null default '{}'
     )",
+    "create table if not exists cc_runs (
+        id bigserial primary key,
+        oauth_token bigint references cc_oauth_tokens (id) on delete cascade,
+        at timestamptz not null default now(),
+        status text not null check (status in ('success', 'authorization_failure', 'usage_limited')),
+        partial boolean,
+        check ((status = 'success') = (partial is null))
+    )",
+    "create index if not exists cc_runs_by_credential on cc_runs (oauth_token, id desc)",
 ];
 
-/// The API key, written or replaced.
-const SET_API_KEY: &str = "insert into cc_api_key (id, api_key) values (1, $1) \
+/// The API key, written or replaced, and the runs of the key it
+/// replaces deleted with it: one statement, so no run of the old key
+/// is ever listed beside the new one.
+const SET_API_KEY: &str = "with forgotten as (delete from cc_runs where oauth_token is null) \
+    insert into cc_api_key (id, api_key) values (1, $1) \
     on conflict (id) do update set api_key = excluded.api_key";
 
-/// A time as it is listed: RFC 3339, in UTC, to the second.
-macro_rules! listed_time {
-    ($column:literal) => {
-        concat!("to_char(", $column, " at time zone 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"')")
-    };
-}
+/// Whether there is an OAuth token of this id.
+const EXISTS: &str = "select exists (select 1 from cc_oauth_tokens where id = $1)";
+
+/// A credential's runs, newest first: the OAuth token `$1`'s, or the
+/// API key's where it is null; before the run `$2`, where one is
+/// given; at most `$3` of them.
+const RUNS: &str = concat!(
+    "select id, ",
+    listed_time!("at"),
+    ", status, partial from cc_runs \
+    where oauth_token is not distinct from $1 and ($2::bigint is null or id < $2) \
+    order by id desc limit $3",
+);
 
 /// Every OAuth token, oldest first, as it is listed: see [`Listed`].
 /// Rule 4 of [`STATEMENTS`] is read here: once the reset has passed,
@@ -94,6 +129,20 @@ pub struct Listed {
     pub reported_at: Option<String>,
     /// The models it is refusing for want of usage.
     pub exhausted: Vec<String>,
+}
+
+/// One run, as it is listed.
+pub struct Run {
+    /// Its id.
+    pub id: i64,
+    /// When it began.
+    pub at: String,
+    /// How it ended: `success`, `authorization_failure` or
+    /// `usage_limited`.
+    pub status: String,
+    /// For a failure, whether the run had gone some way first; none
+    /// for a success.
+    pub partial: Option<bool>,
 }
 
 /// The pool, made on the first use that needs the database, with the
@@ -140,7 +189,23 @@ impl Store {
         Ok(id)
     }
 
-    /// Delete the OAuth token `id`: whether there was one.
+    /// Whether there is an OAuth token `id`.
+    pub async fn exists(&self, client: &Client, id: i64) -> Result<bool, Failure> {
+        let (exists,): (bool,) = sqlx::query_as(EXISTS).bind(id).fetch_one(self.pool(client).await?).await?;
+        Ok(exists)
+    }
+
+    /// The runs of the OAuth token `oauth_token`, or of the API key
+    /// where it is none: newest first, before the run `before` where
+    /// one is given, at most `limit` of them.
+    pub async fn runs(&self, client: &Client, oauth_token: Option<i64>, before: Option<i64>, limit: i64) -> Result<Vec<Run>, Failure> {
+        let rows: Vec<(i64, String, String, Option<bool>)> =
+            sqlx::query_as(RUNS).bind(oauth_token).bind(before).bind(limit).fetch_all(self.pool(client).await?).await?;
+        Ok(rows.into_iter().map(|(id, at, status, partial)| Run { id, at, status, partial }).collect())
+    }
+
+    /// Delete the OAuth token `id`, and its runs with it: whether
+    /// there was one.
     pub async fn delete(&self, client: &Client, id: i64) -> Result<bool, Failure> {
         let deleted = sqlx::query(DELETE).bind(id).execute(self.pool(client).await?).await?;
         Ok(deleted.rows_affected() > 0)

@@ -38,7 +38,8 @@ pub struct Server {
 /// The instructions a caller's MCP client is handed on connecting.
 const INSTRUCTIONS: &str = "The keyring holds the credentials the Claude Code agents sign in with: one Anthropic API key, and any \
 number of Claude Code OAuth tokens. `set_anthropic_api_key` sets the key. `list_claude_code_oauth_tokens`, `add_claude_code_oauth_token` and `delete_claude_code_oauth_token` \
-keep the tokens. No tool returns a credential.";
+keep the tokens. `list_claude_code_oauth_token_runs` and `list_anthropic_api_key_runs` list the runs made on a credential. No \
+tool returns a credential.";
 
 /// A tool, its input schema the JSON Schema of `P`.
 fn tool<P: JsonSchema>(name: &'static str, description: &'static str) -> Tool {
@@ -53,6 +54,8 @@ fn all() -> Vec<Tool> {
         tool::<tools::ListClaudeCodeOauthTokens>(tools::LIST_CLAUDE_CODE_OAUTH_TOKENS, tools::LIST_CLAUDE_CODE_OAUTH_TOKENS_DESCRIPTION),
         tool::<tools::AddClaudeCodeOauthToken>(tools::ADD_CLAUDE_CODE_OAUTH_TOKEN, tools::ADD_CLAUDE_CODE_OAUTH_TOKEN_DESCRIPTION),
         tool::<tools::DeleteClaudeCodeOauthToken>(tools::DELETE_CLAUDE_CODE_OAUTH_TOKEN, tools::DELETE_CLAUDE_CODE_OAUTH_TOKEN_DESCRIPTION),
+        tool::<tools::ListClaudeCodeOauthTokenRuns>(tools::LIST_CLAUDE_CODE_OAUTH_TOKEN_RUNS, tools::LIST_CLAUDE_CODE_OAUTH_TOKEN_RUNS_DESCRIPTION),
+        tool::<tools::ListAnthropicApiKeyRuns>(tools::LIST_ANTHROPIC_API_KEY_RUNS, tools::LIST_ANTHROPIC_API_KEY_RUNS_DESCRIPTION),
     ]
 }
 
@@ -77,6 +80,8 @@ async fn call(state: &State, request: CallToolRequestParams) -> Result<Value, Fa
         }
         tools::ADD_CLAUDE_CODE_OAUTH_TOKEN => structured(tools::add_claude_code_oauth_token(state, parameters(request)?).await?),
         tools::DELETE_CLAUDE_CODE_OAUTH_TOKEN => structured(tools::delete_claude_code_oauth_token(state, parameters(request)?).await?),
+        tools::LIST_CLAUDE_CODE_OAUTH_TOKEN_RUNS => structured(tools::list_claude_code_oauth_token_runs(state, parameters(request)?).await?),
+        tools::LIST_ANTHROPIC_API_KEY_RUNS => structured(tools::list_anthropic_api_key_runs(state, parameters(request)?).await?),
         other => Err(Failure::Parameters(format!("the keyring has no tool named {other}"))),
     }
 }

@@ -133,11 +133,19 @@ it, which it reports message by message.
   scope `template`, and the agent declares it with one argument, the
   digest of the agent's own image. Every agent of that image declares
   the same keyring, whatever its own template.
-- **Four tools:** `set_anthropic_api_key`,
+- **Four tools keep the credentials:** `set_anthropic_api_key`,
   `list_claude_code_oauth_tokens`, `add_claude_code_oauth_token`,
   `delete_claude_code_oauth_token`. None returns a credential: the
   key is never read back, and a token is listed by its id and its
   last four characters.
+- **Two more list runs:** `list_claude_code_oauth_token_runs` and
+  `list_anthropic_api_key_runs`, newest first, by `limit` and an
+  optional `before_id`. A run has an id, a time, and a status:
+  `success`, `authorization_failure` or `usage_limited`, a failure
+  also saying whether it was `partial` or up front. A credential's
+  runs go with it for good: deleting a token deletes its runs, and
+  setting the API key deletes the runs of the key it replaces.
+  Nothing writes a run yet.
 - **A listed token carries its `usage`:** the fraction `used` in the
   current interval, when that interval ends as `resets_at`, when it
   was last `reported_at`, and the models it is `exhausted` for. Once

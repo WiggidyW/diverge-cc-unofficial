@@ -1,9 +1,10 @@
-//! The keyring's four tools.
+//! The keyring's six tools.
 //!
 //! One sets the Anthropic API key. Three keep the Claude Code OAuth
-//! tokens: list them, add one, delete one. Nothing here returns a
-//! credential: the API key is never read back, and an OAuth token is
-//! listed by its id and its last four characters.
+//! tokens: list them, add one, delete one. Two list the runs made on
+//! a credential: an OAuth token's, and the API key's. Nothing here
+//! returns a credential: the API key is never read back, and an
+//! OAuth token is listed by its id and its last four characters.
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -16,7 +17,8 @@ pub const SET_ANTHROPIC_API_KEY: &str = "set_anthropic_api_key";
 
 /// `set_anthropic_api_key`, as `tools/list` states it.
 pub const SET_ANTHROPIC_API_KEY_DESCRIPTION: &str = "Set the Anthropic API key the Claude Code agents sign in with, in place of \
-any that was set before. The key is kept, and is never returned by any tool.";
+any that was set before. The key is kept, and is never returned by any tool. The runs of the key it replaces are deleted \
+with it, for good.";
 
 /// `list_claude_code_oauth_tokens`: the tool's name.
 pub const LIST_CLAUDE_CODE_OAUTH_TOKENS: &str = "list_claude_code_oauth_tokens";
@@ -37,7 +39,28 @@ pub const DELETE_CLAUDE_CODE_OAUTH_TOKEN: &str = "delete_claude_code_oauth_token
 
 /// `delete_claude_code_oauth_token`, as `tools/list` states it.
 pub const DELETE_CLAUDE_CODE_OAUTH_TOKEN_DESCRIPTION: &str = "Delete one Claude Code OAuth token, by the `id` \
-`list_claude_code_oauth_tokens` gives it.";
+`list_claude_code_oauth_tokens` gives it. Its runs are deleted with it, for good.";
+
+/// `list_claude_code_oauth_token_runs`: the tool's name.
+pub const LIST_CLAUDE_CODE_OAUTH_TOKEN_RUNS: &str = "list_claude_code_oauth_token_runs";
+
+/// `list_claude_code_oauth_token_runs`, as `tools/list` states it.
+pub const LIST_CLAUDE_CODE_OAUTH_TOKEN_RUNS_DESCRIPTION: &str = "List the runs made on one Claude Code OAuth token, by the \
+token's `id`, newest first, at most `limit` of them. Each run has its `id`, when it began as `at`, and its `status`: `success`, \
+`authorization_failure` or `usage_limited`. A failure also has `partial`: true where the run had gone some way before it \
+failed, false where it failed up front. To read further back, give the `id` of the oldest run you have as `before_id`.";
+
+/// `list_anthropic_api_key_runs`: the tool's name.
+pub const LIST_ANTHROPIC_API_KEY_RUNS: &str = "list_anthropic_api_key_runs";
+
+/// `list_anthropic_api_key_runs`, as `tools/list` states it.
+pub const LIST_ANTHROPIC_API_KEY_RUNS_DESCRIPTION: &str = "List the runs made on the Anthropic API key that is set now, newest \
+first, at most `limit` of them. Each run has its `id`, when it began as `at`, and its `status`: `success`, \
+`authorization_failure` or `usage_limited`. A failure also has `partial`: true where the run had gone some way before it \
+failed, false where it failed up front. To read further back, give the `id` of the oldest run you have as `before_id`.";
+
+/// The most runs one call lists.
+const MOST: u32 = 1000;
 
 /// `set_anthropic_api_key`'s parameters.
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
@@ -66,6 +89,34 @@ pub struct AddClaudeCodeOauthToken {
 pub struct DeleteClaudeCodeOauthToken {
     /// The token's id, as `list_claude_code_oauth_tokens` gives it.
     pub id: i64,
+}
+
+/// `list_claude_code_oauth_token_runs`'s parameters.
+#[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ListClaudeCodeOauthTokenRuns {
+    /// The token's id, as `list_claude_code_oauth_tokens` gives it.
+    pub id: i64,
+    /// The most runs to list: at least 1, and at most 1000.
+    #[schemars(range(min = 1, max = 1000))]
+    pub limit: u32,
+    /// List only runs older than the run of this id. Absent lists
+    /// from the newest.
+    #[serde(default)]
+    pub before_id: Option<i64>,
+}
+
+/// `list_anthropic_api_key_runs`'s parameters.
+#[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ListAnthropicApiKeyRuns {
+    /// The most runs to list: at least 1, and at most 1000.
+    #[schemars(range(min = 1, max = 1000))]
+    pub limit: u32,
+    /// List only runs older than the run of this id. Absent lists
+    /// from the newest.
+    #[serde(default)]
+    pub before_id: Option<i64>,
 }
 
 /// What a tool with nothing to say answers: an empty object.
@@ -156,4 +207,50 @@ pub async fn delete_claude_code_oauth_token(state: &State, parameters: DeleteCla
     } else {
         Err(Failure::NoToken(parameters.id))
     }
+}
+
+/// The answer of the two tools that list runs.
+#[derive(Debug, Clone, Serialize)]
+pub struct Runs {
+    /// The runs, newest first.
+    pub runs: Vec<Run>,
+}
+
+/// One run, as it is listed.
+#[derive(Debug, Clone, Serialize)]
+pub struct Run {
+    /// Its id.
+    pub id: i64,
+    /// When it began, RFC 3339, in UTC.
+    pub at: String,
+    /// How it ended: `success`, `authorization_failure` or
+    /// `usage_limited`.
+    pub status: String,
+    /// For a failure, whether the run had gone some way before it
+    /// failed: `false` is a failure up front. Absent for a success.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub partial: Option<bool>,
+}
+
+/// The runs of one credential, as listed: `limit` held to 1 through
+/// [`MOST`].
+async fn runs(state: &State, oauth_token: Option<i64>, before_id: Option<i64>, limit: u32) -> Result<Runs, Failure> {
+    if limit == 0 || limit > MOST {
+        return Err(Failure::Parameters(format!("`limit` is at least 1 and at most {MOST}")));
+    }
+    let listed = state.store.runs(state.daemon.client(), oauth_token, before_id, i64::from(limit)).await?;
+    Ok(Runs { runs: listed.into_iter().map(|run| Run { id: run.id, at: run.at, status: run.status, partial: run.partial }).collect() })
+}
+
+/// List the runs of one OAuth token.
+pub async fn list_claude_code_oauth_token_runs(state: &State, parameters: ListClaudeCodeOauthTokenRuns) -> Result<Runs, Failure> {
+    if !state.store.exists(state.daemon.client(), parameters.id).await? {
+        return Err(Failure::NoToken(parameters.id));
+    }
+    runs(state, Some(parameters.id), parameters.before_id, parameters.limit).await
+}
+
+/// List the runs of the API key.
+pub async fn list_anthropic_api_key_runs(state: &State, parameters: ListAnthropicApiKeyRuns) -> Result<Runs, Failure> {
+    runs(state, None, parameters.before_id, parameters.limit).await
 }
