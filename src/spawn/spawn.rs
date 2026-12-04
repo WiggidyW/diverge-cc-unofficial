@@ -16,8 +16,8 @@ use crate::agent::{Agent, Effort, Tools};
 use crate::claim::Claim;
 use crate::response;
 
-use super::echoes;
 use super::error;
+use super::ledger;
 use super::session_id;
 use super::stdin;
 use super::writer;
@@ -30,7 +30,7 @@ use super::writer;
 /// One run at a time: the caller holds the [`Claim`] and hands it
 /// over here, and the run's settlement releases it — see
 /// [`Teardown`] — so the next run can only start once this one's
-/// stdin and echoes are cleared. Nothing here contends
+/// writer and ledger are cleared. Nothing here contends
 /// with an earlier subprocess.
 ///
 /// The agent's knobs ride the argv: the model verbatim, thinking
@@ -63,6 +63,33 @@ pub async fn spawn(
         return Err(io::Error::other("Claude Code is not installed"));
     }
 
+    // The run's prompt: stream-json input mode's way of delivering
+    // the print prompt is the same line an enqueue writes. It opens
+    // the ledger with no messages of the proxy's: its user parts are
+    // the stream's first chunks, yielded before Claude Code says a
+    // word.
+    let uuid = Uuid::new_v4().to_string();
+    ledger::open(uuid.clone(), stdin::user_message_line(blocks, uuid)).await;
+    let (child, child_stdout) = match launch(&agent, session_id.as_deref()).await {
+        Ok(launched) => launched,
+        Err(error) => {
+            close().await;
+            return Err(error);
+        }
+    };
+    Ok(read(child_stdout, child, claim, messages))
+}
+
+/// Start one Claude Code process, hand it every line of the ledger
+/// not yet written, and open the writer on its stdin.
+///
+/// The writer lock is held from before the lines are taken until the
+/// writer is open, so an enqueue arriving meanwhile waits, and then
+/// writes to this process behind them.
+async fn launch(
+    agent: &Agent,
+    session_id: Option<&str>,
+) -> io::Result<(process::Child, process::ChildStdout)> {
     let mut command = process::Command::new(crate::install::PROGRAM);
     command
         .arg("-p")
@@ -98,6 +125,8 @@ pub async fn spawn(
         // the prompts, this one removes the tools.
         .arg("--tools")
         .arg(tools_flag(&agent.tools))
+        // Claude Code says when it has gone idle: the run's end.
+        .env("CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS", "1")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         // A dropped stream is an abandoned run: the runtime kills the
@@ -117,26 +146,19 @@ pub async fn spawn(
     if let Some(effort) = agent.effort {
         command.arg("--effort").arg(effort_flag(effort));
     }
-    if let Some(session_id) = &session_id {
+    if let Some(session_id) = session_id {
         command.arg("--resume").arg(session_id);
     }
     let mut child = command.spawn()?;
     let mut child_stdin = child.stdin.take().expect("stdin piped above");
     let child_stdout = child.stdout.take().expect("stdout piped above");
 
-    // The run's prompt: stream-json input mode's way of delivering
-    // the print prompt is the same line an enqueue writes. Its uuid
-    // is NOT among the echoes — its user parts are the stream's
-    // first chunks, yielded before Claude Code says a word.
-    stdin::write_lines(
-        &mut child_stdin,
-        &stdin::user_message_line(blocks, Uuid::new_v4().to_string()),
-    )
-    .await?;
-
+    let mut writer = writer::WRITER.lock().await;
+    let lines = ledger::take_held().await;
+    stdin::write_lines(&mut child_stdin, &lines.concat()).await?;
     // The run open: enqueues write from here on.
-    *writer::WRITER.lock().await = Some(child_stdin);
-    Ok(read(child_stdout, child, claim, messages))
+    *writer = writer::Writer::Open(child_stdin);
+    Ok((child, child_stdout))
 }
 
 /// The `--effort` value for an SDK tier, 1:1.
@@ -183,8 +205,8 @@ fn effort_flag(effort: Effort) -> &'static str {
 /// task, independent of the enqueue handlers' tasks.
 ///
 /// Per line: parse strictly, then one tap before conversion. A
-/// replay echo whose uuid is among the [`echoes::ECHOES`] is the
-/// batch entering the conversation: it is taken out, and its user
+/// replay echo whose uuid is in the [`ledger`] is the
+/// batch entering the conversation: it is marked, and its user
 /// parts — each message's under its own key — are yielded at exactly
 /// this position, which is the protocol's: Claude Code yields the
 /// tool-response records BEFORE the replay, so the mark lands behind
@@ -211,14 +233,15 @@ fn effort_flag(effort: Effort) -> &'static str {
 /// error-typed: `api_retry` narration and the assistant `error`
 /// markers — Claude Code's retry in flight, whose terminal verdict
 /// arrives as the result record. Yielding an `Err` ends nothing on
-/// this side — the drain, the echoes and the reaping continue.
+/// this side — the drain, the ledger and the reaping continue.
 ///
 /// # The end, graceful or not
 ///
-/// When stdout ends — EOF, or an IO error ends the same way —
+/// When Claude Code goes idle with every message settled (see
+/// [`idle`]), or stdout ends — EOF, or an IO error ends the same way —
 /// [`close`] clears the locks ONE AT A TIME — the writer first, so
 /// every enqueue from then on is refused as closed, and nothing can
-/// slip behind the echoes' clearing — then the child is reaped, and
+/// slip behind the ledger's clearing — then the child is stopped, and
 /// the stream's end is the caller's end-of-stream. A stream DROPPED
 /// instead of drained gets the same settlement: the runtime kills the
 /// child (`kill_on_drop`), and the [`Teardown`] guard — constructed
@@ -252,6 +275,8 @@ fn read(
         }
         // Whether the session has been named — the capture's latch.
         let mut session_seen = false;
+        // Whether Claude Code has said a lifecycle record at all.
+        let mut lifecycle_seen = false;
         while let Ok(Some(line)) = lines.next_line().await {
             let record = match serde_json::from_str::<
                 response::StdoutMessage,
@@ -266,26 +291,31 @@ fn read(
                     continue;
                 }
             };
-            // The echo tap.
+            // The echo tap: the message is in the conversation, and
+            // its user parts are said here, once.
             if let response::StdoutMessage::User(user) = &record
                 && user.is_replay == Some(true)
                 && let Some(uuid) = &user.uuid
             {
-                let written = {
-                    let mut echoes = echoes::ECHOES.lock().await;
-                    echoes
-                        .iter()
-                        .position(|written| &written.uuid == uuid)
-                        .map(|index| echoes.remove(index))
-                };
-                // The batch's user parts, each message's under its
-                // own key: one user message to Claude Code, every
-                // sender credited.
-                if let Some(written) = written {
-                    for message in written.messages {
-                        chunks.extend(user_parts(&message.key, message.content));
-                    }
+                // Each message's parts under its own key: one user
+                // message to Claude Code, every sender credited.
+                for message in ledger::echoed(uuid).await {
+                    chunks.extend(user_parts(&message.key, message.content));
                 }
+            }
+            // The ledger's tap: one message has moved.
+            if let response::StdoutMessage::CommandLifecycle(lifecycle) = &record {
+                lifecycle_seen = true;
+                ledger::moved(&lifecycle.command_uuid, &lifecycle.state).await;
+            }
+            // The run's end: Claude Code has gone idle. See [`idle`].
+            if let response::StdoutMessage::System(response::system::System::SessionStateChanged {
+                state: response::system::SessionState::Idle,
+                ..
+            }) = &record
+                && idle(lifecycle_seen).await
+            {
+                break;
             }
             // The harvest's key: the first record naming the session.
             if !session_seen {
@@ -345,7 +375,9 @@ fn read(
             }
         }
         close().await;
-        let _ = child.wait().await;
+        // Stopped, and not waited for to stop by itself: a background
+        // task can keep Claude Code up after its turn has ended.
+        let _ = child.kill().await;
     }
 }
 
@@ -354,12 +386,35 @@ fn read(
 /// runs it again.
 ///
 /// The writer first: from then on every enqueue is refused as
-/// closed, so nothing registers behind the echoes' clearing. A batch
-/// still unechoed was written to a run that ended before taking it,
-/// and is said by nobody.
+/// closed, so nothing is entered behind the ledger's clearing.
 async fn close() {
-    *writer::WRITER.lock().await = None;
-    echoes::ECHOES.lock().await.clear();
+    *writer::WRITER.lock().await = writer::Writer::Closed;
+    ledger::clear().await;
+}
+
+/// Claude Code has gone idle: whether the run is over, and closed.
+///
+/// Claude Code does not exit when its work is done. It goes idle, and
+/// waits on its stdin for more. So the run ends here, by this rule:
+///
+/// 1. **Idle is said once every message it has read is done**, and
+///    not between them.
+/// 2. **A message it has not read yet may be on its way.** An enqueue
+///    can land in the instant before the idle is read here. So the
+///    writer lock is taken, which stops every enqueue, and the ledger
+///    is asked: if a message is not settled, the run is not over, and
+///    Claude Code will say it is idle again when it is.
+/// 3. **Otherwise the writer is closed under that same hold**, so no
+///    enqueue is ever accepted into a run that has ended.
+/// 4. **A Claude Code that says no lifecycle records** settles
+///    nothing in the ledger. Its idle is then taken at its word.
+async fn idle(lifecycle_seen: bool) -> bool {
+    let mut writer = writer::WRITER.lock().await;
+    if lifecycle_seen && !ledger::settled().await {
+        return false;
+    }
+    *writer = writer::Writer::Closed;
+    true
 }
 
 /// Settles the run when the stream drops, however it drops — and
