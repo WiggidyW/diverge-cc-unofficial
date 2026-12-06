@@ -182,7 +182,7 @@ it, which it reports message by message.
 | image | where | version | digest |
 |---|---|---|---|
 | the keyring | [`registry.diverge.network/ronald/cc-unofficial-keyring`](https://diverge.network/registry/ronald/cc-unofficial-keyring) | 1.0.1 | `sha256:137db1f15896982ea78e1dc0c12d6a45a0f1adc9248b290007322e106649f007` |
-| the agent | [`registry.diverge.network/ronald/cc-unofficial-agent`](https://diverge.network/registry/ronald/cc-unofficial-agent) | 1.0.0 | `sha256:5f635b405b038c255edaaeb384292806b3916133c03c3c8f4b286c8def0b2f9c` |
+| the agent | [`registry.diverge.network/ronald/cc-unofficial-agent`](https://diverge.network/registry/ronald/cc-unofficial-agent) | 1.0.1 | `sha256:e093dea674605c313f82020df9c40251e8b8453efb2154ffd0511215ac984725` |
 
 Each image is built for `linux/amd64` and
 `linux/arm64`. Each image's document states its arguments in full,
