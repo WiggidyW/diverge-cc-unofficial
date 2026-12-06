@@ -3,7 +3,7 @@
 use diverge_sdk::provider::endpoints::containers::agents::run::server::response;
 use serde::Deserialize;
 
-use super::{ContentBlock, Usage};
+use super::ContentBlock;
 
 /// `BetaMessage`: what one API call produced.
 ///
@@ -33,8 +33,6 @@ pub struct Message {
     pub stop_reason: Option<StopReason>,
     /// Which custom stop sequence fired, if one did.
     pub stop_sequence: Option<String>,
-    /// What the call billed.
-    pub usage: Usage,
     /// The container the message ran against, when code execution is
     /// in play — written as `null` by every synthetic constructor and
     /// passed through verbatim from the API otherwise.
@@ -208,11 +206,8 @@ impl From<String> for StopReason {
 impl Message {
     /// This message's chunks: its blocks', in order.
     ///
-    /// The [`usage`](Self::usage) here is deliberately NOT read:
-    /// usage reaches the caller exactly once, from the `result`
-    /// record — the api crate's doctrine, kept — so a per-message
-    /// bill never double-counts. The stop reason, model and
-    /// container say nothing the chunk vocabulary can carry.
+    /// The stop reason, model and container say nothing the chunk
+    /// vocabulary can carry.
     pub fn into_chunks(
         self,
         chunks: &mut Vec<response::AgenticLoopChunk>,

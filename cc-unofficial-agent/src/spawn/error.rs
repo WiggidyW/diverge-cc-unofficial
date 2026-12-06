@@ -21,9 +21,7 @@ pub enum Error {
     RateLimit(response::rate_limit_event::RateLimitEvent),
     /// Authentication failed.
     Auth(response::auth_status::AuthStatus),
-    /// The run ended in error. Its bill follows it on the stream —
-    /// the reader yields this first and the usage chunk right
-    /// behind, so a billed failure is never the stream's last word.
+    /// The run ended in error.
     Result(response::result::ResultError),
     /// A credential is done with for this run: see
     /// [`Failure`](super::Failure). The run goes on with the next, so

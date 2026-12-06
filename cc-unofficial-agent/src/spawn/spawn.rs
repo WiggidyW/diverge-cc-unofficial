@@ -260,10 +260,8 @@ fn effort_flag(effort: Effort) -> &'static str {
 /// error before the run's first chunk is the request's own failure
 /// (the status, the run handler's first-item contract); an error the run
 /// outlives — a later chunk arrives — was survivable news; an error
-/// the stream ends behind was the run's death. The error result
-/// still bills: its `Err` is yielded first and its conversion
-/// yields the usage chunk right behind it, so a billed failure is
-/// never the stream's last word by construction. Deliberately NOT
+/// the stream ends behind was the run's death. The error result is
+/// its `Err` alone: nothing of it converts. Deliberately NOT
 /// error-typed: `api_retry` narration and the assistant `error`
 /// markers — Claude Code's retry in flight, whose terminal verdict
 /// arrives as the result record. Yielding an `Err` ends nothing on
@@ -476,17 +474,13 @@ fn read(
                 }
                 // Error-typed records travel as errors, wherever they
                 // fall — fatality is the consumer's, decided by what
-                // follows. The error result alone falls through to
-                // conversion too: its bill rides right behind its
-                // error.
+                // follows. The error result is its error alone.
                 let record = match record {
                     response::StdoutMessage::Result(
                         response::result::Result::Error(result),
                     ) => {
-                        yield Err(error::Error::Result(result.clone()));
-                        response::StdoutMessage::Result(
-                            response::result::Result::Error(result),
-                        )
+                        yield Err(error::Error::Result(result));
+                        continue;
                     }
                     record => record,
                 };

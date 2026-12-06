@@ -1,9 +1,7 @@
 //! The `result` records: how a turn ended.
 
-use diverge_sdk::provider::endpoints::containers::agents::run::server::response;
 use serde::Deserialize;
 
-use super::message::{CacheCreation, ServerToolUse};
 use super::system::FastModeState;
 
 /// A `type: "result"` record: the turn's verdict and its bill.
@@ -47,11 +45,6 @@ pub enum Result {
         stop_reason: Option<String>,
         /// The bill.
         total_cost_usd: f64,
-        /// The usage, summed.
-        usage: Usage,
-        /// The usage, per model.
-        #[serde(rename = "modelUsage")]
-        model_usage: indexmap::IndexMap<String, ModelUsage>,
         /// Every tool call a permission rule refused.
         permission_denials: Vec<PermissionDenial>,
         /// The structured output, when one was requested — whatever
@@ -115,11 +108,6 @@ pub struct ResultError {
     pub stop_reason: Option<String>,
     /// The bill.
     pub total_cost_usd: f64,
-    /// The usage, summed.
-    pub usage: Usage,
-    /// The usage, per model.
-    #[serde(rename = "modelUsage")]
-    pub model_usage: indexmap::IndexMap<String, ModelUsage>,
     /// Every tool call a permission rule refused.
     pub permission_denials: Vec<PermissionDenial>,
     /// What went wrong, in words — the cap's message, then whatever
@@ -150,67 +138,6 @@ pub enum ResultErrorSubtype {
     ErrorMaxStructuredOutputRetries,
 }
 
-/// The summed usage a result carries.
-///
-/// The schema says `unknown`; the shape here is the source's own
-/// zero-value (`EMPTY_USAGE`), which is the API's usage widened with
-/// Claude Code's additions. Only the input and output counts are
-/// demanded; everything else is an `Option`, because a shape the
-/// schema does not promise is a shape a reader should not demand.
-#[derive(Debug, Clone, PartialEq, Deserialize, Default)]
-pub struct Usage {
-    /// Input tokens billed, not counting cache reads or writes.
-    pub input_tokens: u64,
-    /// Tokens written to the prompt cache.
-    pub cache_creation_input_tokens: Option<u64>,
-    /// Tokens read from the prompt cache.
-    pub cache_read_input_tokens: Option<u64>,
-    /// Output tokens billed.
-    pub output_tokens: u64,
-    /// Server-side tool spend.
-    pub server_tool_use: Option<ServerToolUse>,
-    /// The service tier that served it.
-    pub service_tier: Option<String>,
-    /// Cache writes, by lifetime.
-    pub cache_creation: Option<CacheCreation>,
-    /// Where inference ran.
-    pub inference_geo: Option<String>,
-    /// Per-iteration detail, shape unpromised — the clone types it
-    /// in a file it does not carry.
-    pub iterations: Option<Vec<serde_json::Value>>,
-    /// The speed tier that served it.
-    pub speed: Option<String>,
-}
-
-/// One model's share of a result's usage.
-#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
-pub struct ModelUsage {
-    /// Input tokens.
-    #[serde(rename = "inputTokens")]
-    pub input_tokens: u64,
-    /// Output tokens.
-    #[serde(rename = "outputTokens")]
-    pub output_tokens: u64,
-    /// Cache reads.
-    #[serde(rename = "cacheReadInputTokens")]
-    pub cache_read_input_tokens: u64,
-    /// Cache writes.
-    #[serde(rename = "cacheCreationInputTokens")]
-    pub cache_creation_input_tokens: u64,
-    /// Web searches.
-    #[serde(rename = "webSearchRequests")]
-    pub web_search_requests: u64,
-    /// This model's share of the bill.
-    #[serde(rename = "costUSD")]
-    pub cost_usd: f64,
-    /// The model's context window.
-    #[serde(rename = "contextWindow")]
-    pub context_window: u64,
-    /// The model's output ceiling.
-    #[serde(rename = "maxOutputTokens")]
-    pub max_output_tokens: u64,
-}
-
 /// One tool call a permission rule refused.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct PermissionDenial {
@@ -220,28 +147,6 @@ pub struct PermissionDenial {
     pub tool_use_id: String,
     /// What it was called with.
     pub tool_input: indexmap::IndexMap<String, serde_json::Value>,
-}
-
-impl Result {
-    /// This record's chunks: the bill, on BOTH arms — an error
-    /// result still spent the tokens, so it still bills (the api
-    /// crate's choice, kept). The failure itself does not convert:
-    /// it travels as the stream's error, yielded by the reader
-    /// before this runs, and its fatality is the consumer's to
-    /// decide by what follows.
-    ///
-    /// The verdict fields (the final text, the stop reason, the
-    /// durations, the per-model breakdown) have no chunk home and
-    /// say nothing here; the usage is the record's one utterance.
-    pub fn into_chunks(
-        self,
-        chunks: &mut Vec<response::AgenticLoopChunk>,
-    ) {
-        match self {
-            Result::Success { usage, .. } => usage.into_chunks(chunks),
-            Result::Error(error) => error.usage.into_chunks(chunks),
-        }
-    }
 }
 
 impl ResultError {
@@ -271,36 +176,5 @@ impl ResultErrorSubtype {
                 "error_max_structured_output_retries"
             }
         }
-    }
-}
-
-impl Usage {
-    /// The one usage chunk of the whole run — the api crate's
-    /// doctrine: per-message usage is never read, nothing
-    /// accumulates, and the `result` record's summed usage is the
-    /// bill.
-    ///
-    /// Prompt tokens are the billed input PLUS both cache sides —
-    /// writes and reads — exactly as the api crate counts them;
-    /// absent cache counts count zero. The detail breakdowns, the
-    /// per-model shares and the dollar cost have no home in the
-    /// chunk's three flat counters and are dropped.
-    pub fn into_chunks(
-        self,
-        chunks: &mut Vec<response::AgenticLoopChunk>,
-    ) {
-        let prompt_tokens = self.input_tokens
-            + self.cache_creation_input_tokens.unwrap_or(0)
-            + self.cache_read_input_tokens.unwrap_or(0);
-        let completion_tokens = self.output_tokens;
-        chunks.push(response::AgenticLoopChunk::Usage(
-            response::UsageChunk {
-                r#type: Default::default(),
-                completion_tokens,
-                prompt_tokens,
-                total_tokens: prompt_tokens + completion_tokens,
-                meta: None,
-            },
-        ));
     }
 }

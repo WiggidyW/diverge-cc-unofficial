@@ -3,7 +3,7 @@
 use serde::Deserialize;
 
 use super::{
-    Container, ContentBlock, ContextManagementResponse, DeltaUsage, Message,
+    Container, ContentBlock, ContextManagementResponse, Message,
     StopReason, TextCitation,
 };
 
@@ -29,8 +29,6 @@ pub enum StreamEvent {
         r#type: MessageDeltaType,
         /// What became known.
         delta: MessageDelta,
-        /// The cumulative usage so far.
-        usage: DeltaUsage,
         /// Context-management state, when an edit landed mid-stream.
         context_management: Option<ContextManagementResponse>,
     },

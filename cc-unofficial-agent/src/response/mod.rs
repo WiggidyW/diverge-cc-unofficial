@@ -28,6 +28,11 @@
 //!    said.
 //! 3. **Unknown FIELDS pass**, as they do through the source's own
 //!    non-strict schemas.
+//! 4. **Token counts are not typed.** The harness keeps no count of
+//!    tokens, so the counts Claude Code reports pass as unknown
+//!    fields do: an API message's `usage`, a `message_delta`'s, a
+//!    `result`'s `usage` and `modelUsage`, and a background task's
+//!    `total_tokens`.
 //!
 //! # Reading order matters less than it looks
 //!
@@ -110,10 +115,12 @@ impl StdoutMessage {
     /// This record, as the chunks it means — pure dispatch, the
     /// silent kinds enumerated.
     ///
-    /// Only three records speak chunks: the assistant's content, the
-    /// user's tool results, and the result's bill. Everything else
-    /// is narration, transport, or machinery the harness already
-    /// consumed — `system` (all subtypes), stream events (never
+    /// Only two records speak chunks: the assistant's content and
+    /// the user's tool results. Everything else is narration,
+    /// transport, or machinery the harness already consumed — the
+    /// result (its verdict is the reader's: an error result travels
+    /// as the stream's error, and nothing of it converts), `system`
+    /// (all subtypes), stream events (never
     /// requested: no `--include-partial-messages`), tool progress
     /// and summaries, rate-limit and auth narration, prompt
     /// suggestions, the control records (the reader taps
@@ -130,8 +137,8 @@ impl StdoutMessage {
                 record.into_chunks(chunks);
             }
             StdoutMessage::User(record) => record.into_chunks(chunks),
-            StdoutMessage::Result(record) => record.into_chunks(chunks),
-            StdoutMessage::System(_)
+            StdoutMessage::Result(_)
+            | StdoutMessage::System(_)
             | StdoutMessage::StreamEvent(_)
             | StdoutMessage::ToolProgress(_)
             | StdoutMessage::ToolUseSummary(_)

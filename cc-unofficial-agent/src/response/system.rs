@@ -569,11 +569,10 @@ pub enum HookOutcome {
     Cancelled,
 }
 
-/// What a background task has spent.
+/// What a background task has spent, but its tokens: see rule 4 of
+/// the [response module](super).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Deserialize)]
 pub struct TaskUsage {
-    /// Tokens, all kinds.
-    pub total_tokens: u64,
     /// Tool calls made.
     pub tool_uses: u64,
     /// Wall-clock spent.

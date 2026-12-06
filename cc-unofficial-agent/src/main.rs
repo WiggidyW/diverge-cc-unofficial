@@ -190,7 +190,8 @@ async fn serve() {
 /// (`500`); and the stream's FIRST item, pulled before the response
 /// is decided — an error record there is the request's own failure
 /// (`500`, in the record's own words), and a stream with nothing at
-/// all is `empty_run` (every healthy run says at least its bill).
+/// all is `empty_run` (every healthy run says at least its messages'
+/// parts).
 ///
 /// Then the stream: the first chunk, then every chunk as it comes,
 /// with the held-error relay the crate doc states. And the estate,
