@@ -207,7 +207,8 @@ async fn run(
     Json(request): Json<run::request::Request>,
 ) -> Result<Sse<impl Stream<Item = Result<Event, Infallible>>>, Refusal> {
     // The run is a chat run, or it is refused: this agent's image
-    // declares no structured decisions, so a decision is never taken.
+    // declares no structured decisions, so a decision is never taken;
+    // and it never asks for a run of its own, so none is taken.
     // Refused before anything is claimed, so nothing is to undo.
     let request = match request {
         run::request::Request::Chat { messages } => enqueue::request::Request { messages },
@@ -217,6 +218,15 @@ async fn run(
                 Json(serde_json::json!({
                     "kind": "content",
                     "error": "structured decisions are not supported by this agent",
+                })),
+            ));
+        }
+        run::request::Request::Autonomous => {
+            return Err((
+                StatusCode::BAD_REQUEST,
+                Json(serde_json::json!({
+                    "kind": "autonomous",
+                    "error": "this agent never asks for a run of its own",
                 })),
             ));
         }
