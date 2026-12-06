@@ -38,7 +38,8 @@ agent's keyring: see "Credentials, and how a run chooses one".
 
 - **Claude Code is installed once for every agent of the image.** The
   first agent to start installs the latest version from npm and keeps
-  the install in the image's database. Every other agent unpacks it
+  the install in the compartment of the scope `image`. Every other
+  agent unpacks it
   and downloads nothing. Agents that start together wait on one lock,
   and only the first of them installs.
 - **It is checked for a newer version every 48 hours.** The next agent
@@ -52,7 +53,7 @@ agent's keyring: see "Credentials, and how a run chooses one".
   the agent's own.
 - **Installs are kept apart by CPU architecture**, since they differ.
 - **One agent, one conversation.** The conversation is kept in the
-  agent's `instance` database, and a run resumes it.
+  agent's compartment of the scope `instance`, and a run resumes it.
 - **Chat only.** It takes text and images, and no structured decisions.
 - **Records it does not know are skipped.** The harness reads Claude
   Code's output strictly for the kinds of record it knows, and passes
@@ -126,7 +127,7 @@ it, which it reports message by message.
   Code. It declares the keyring as its dependency by itself.
 - **`cc-unofficial-keyring`** is the agent's keyring: a dependency tool
   that holds one Anthropic API key and any number of Claude Code OAuth
-  tokens, in its template's database.
+  tokens, in its compartment of the scope `template`.
 
 ### The keyring
 

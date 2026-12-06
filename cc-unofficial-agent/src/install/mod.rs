@@ -4,8 +4,8 @@
 //! is installed from npm when a container starts. Installing is the
 //! slow part of starting an agent, and the network's. One image may
 //! have a hundred agents, each a container of its own. So what npm
-//! installed is kept, whole, in the image's database, which every
-//! container of the image reaches; and an agent that finds it there
+//! installed is kept, whole, in the compartment of the scope `image`,
+//! which every container of the image reaches; and an agent that finds it there
 //! unpacks it and asks the network for nothing.
 //!
 //! What is installed is the LATEST Claude Code, whatever that is when
@@ -27,7 +27,7 @@ mod store;
 
 pub use error::Error;
 
-use diverge_sdk::container_proxy::inside::{Client, Database};
+use diverge_sdk::container_proxy::inside::{Client, Scope};
 use sqlx::PgPool;
 use sqlx::postgres::PgPoolOptions;
 use tokio::sync::OnceCell;
@@ -114,7 +114,7 @@ enum Next {
 ///    an agent that quietly installed from the network every time
 ///    would hide exactly what this is for.
 async fn prepare(client: &Client) -> Result<(), Error> {
-    let url = client.postgres_url(Database::Image);
+    let url = client.postgres_url(Scope::Image);
     // One connection for the tables and the states, and one for an
     // archive's transaction; the lock has its own.
     let pool = PgPoolOptions::new().max_connections(2).connect(&url).await?;

@@ -9,7 +9,7 @@
 //! files: the continuation carries the session id and everything
 //! needed to make it resumable, and running a continuation means
 //! writing them back before Claude Code starts. It lives in the
-//! caller's database as one jsonb row — this JSON, whole — reached
+//! compartment of the scope `instance` as one jsonb row — this JSON, whole — reached
 //! through the proxy's loopback pgwire: [`load`](Continuation::load)
 //! reads it when a run starts (no row is a fresh start; a row that
 //! will not open as one is an error, by rule) and

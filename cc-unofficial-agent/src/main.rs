@@ -15,8 +15,8 @@
 //! for the container's life before any run — a run before it is
 //! refused. Claude Code's tool calls go through the proxy's MCP
 //! server, whose URL it is handed on its argv; the session it resumes
-//! from, and leaves behind, is one row in the caller's database,
-//! reached through the proxy's loopback pgwire — read once, the first
+//! from, and leaves behind, is one row in the compartment of the scope
+//! `instance`, reached through the proxy's loopback pgwire — read once, the first
 //! run, and written at the end of every run. The one thing cached is
 //! the session id: known once, it never changes, and the files it
 //! names are on disk for good, so a later run neither reads the row
@@ -28,8 +28,9 @@
 //! runtime, and it may not be up at all until a request comes. So
 //! the server binds and waits, and does nothing else at startup. The
 //! first thing to touch the proxy is `POST /register`, which starts
-//! putting Claude Code in place from the image's database: see
-//! [`install`]. Then `POST /run` itself: the agent's database, then
+//! putting Claude Code in place from the compartment of the scope
+//! `image`: see [`install`]. Then `POST /run` itself: the compartment
+//! of the scope `instance`, then
 //! Claude Code's own MCP client. Making the [`Client`] is no I/O.
 //!
 //! # What is an error, and what is not
@@ -151,8 +152,8 @@ fn usage() {
 ///
 /// Bound on the loopback: the proxy is the only thing that dials it,
 /// and the proxy is beside it. Nothing is installed until the agent
-/// is registered: the install is kept in the image's database, which
-/// is reached through the proxy.
+/// is registered: the install is kept in the compartment of the scope
+/// `image`, which is reached through the proxy.
 async fn serve() {
     let app = axum::Router::new()
         .route("/register", axum::routing::post(register))
@@ -261,7 +262,7 @@ async fn run(
 
     let pool = match sqlx::postgres::PgPoolOptions::new()
         .max_connections(1)
-        .connect(&client.postgres_url(diverge_sdk::container_proxy::inside::Database::Instance))
+        .connect(&client.postgres_url(diverge_sdk::container_proxy::inside::Scope::Instance))
         .await
     {
         Ok(pool) => pool,

@@ -10,7 +10,8 @@
 # The image ships NO Claude Code, for licensing reasons: the harness
 # puts it in place itself when its agent is registered (see
 # src/install). The first container of the image installs the latest
-# version from npm and keeps it in the image's database; the others
+# version from npm and keeps it in the compartment of the scope
+# `image`; the others
 # unpack that, so only a container that installs or checks for a
 # newer version needs the npm registry reachable.
 #

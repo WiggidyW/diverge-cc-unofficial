@@ -5,7 +5,8 @@ use std::fmt;
 /// Why Claude Code is not installed.
 #[derive(Debug)]
 pub enum Error {
-    /// The image's database, where the cache is, failed.
+    /// The compartment of the scope `image`, where the cache is,
+    /// failed.
     Database(sqlx::Error),
     /// The install's directory could not be made, emptied or read.
     Files(std::io::Error),

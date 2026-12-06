@@ -19,8 +19,8 @@ axum = { version = "0.8.9" }
 # The Stream trait the generator implements.
 futures-util = { version = "0.3.34", default-features = false }
 # The Diverge SDK, from crates.io: the vocabulary — the chunks — and
-# the proxy beside this program — the database URL, and the MCP URL
-# Claude Code is handed.
+# the proxy beside this program — the URL of the compartment of each
+# scope, and the MCP URL Claude Code is handed.
 diverge-sdk = { workspace = true }
 # The agent's JSON Schema, derived from the agent types for
 # `--schema`.

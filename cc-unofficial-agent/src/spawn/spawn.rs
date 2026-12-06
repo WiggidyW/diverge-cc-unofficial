@@ -105,7 +105,8 @@ struct Run {
     credential: Credential,
     /// The credentials not yet tried, in order.
     credentials: std::vec::IntoIter<Credential>,
-    /// The agent's own database, where the conversation is saved.
+    /// The compartment of the scope `instance`, the agent's own, where
+    /// the conversation is saved.
     instance: PgPool,
 }
 
@@ -692,8 +693,8 @@ const CONTINUE: &str = "Continue.";
 ///
 /// 1. **Claude Code has said nothing yet in this run: begin again.**
 ///    The conversation is put back as it stood before the run: its
-///    files are written again from the continuation the agent's
-///    database holds, or, for a new conversation, the session the
+///    files are written again from the continuation the compartment
+///    of the scope `instance` holds, or, for a new conversation, the session the
 ///    stopped process began is forgotten. Every message of the run is
 ///    held to be written again, in order, under the uuid it had. So
 ///    nothing is said twice in the conversation, and nothing is lost.

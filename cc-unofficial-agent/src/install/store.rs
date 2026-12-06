@@ -1,4 +1,4 @@
-//! The cache's two tables, in the image's database.
+//! The cache's two tables, in the compartment of the scope `image`.
 //!
 //! `claude_code` has one row for each architecture cached: the
 //! version installed, which generation of its archive is the current
