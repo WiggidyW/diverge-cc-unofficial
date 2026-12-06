@@ -121,7 +121,9 @@ impl StdoutMessage {
     /// transport, or machinery the harness already consumed — the
     /// result (its verdict is the reader's: an error result travels
     /// as the stream's error, and nothing of it converts), `system`
-    /// (all subtypes), stream events (never
+    /// (every subtype but a compaction's boundary, which is a
+    /// notification, never fatal: see
+    /// [`system::CompactMetadata::into_chunks`]), stream events (never
     /// requested: no `--include-partial-messages`), tool progress
     /// and summaries, rate-limit and auth narration, prompt
     /// suggestions, the control records (the reader taps
@@ -138,6 +140,10 @@ impl StdoutMessage {
                 record.into_chunks(chunks);
             }
             StdoutMessage::User(record) => record.into_chunks(chunks),
+            StdoutMessage::System(system::System::CompactBoundary {
+                compact_metadata,
+                ..
+            }) => compact_metadata.into_chunks(chunks),
             StdoutMessage::Result(_)
             | StdoutMessage::System(_)
             | StdoutMessage::StreamEvent(_)

@@ -1,5 +1,6 @@
 //! The `system` records: everything Claude Code says about itself.
 
+use diverge_sdk::provider::endpoints::containers::agents::run::server::response;
 use serde::Deserialize;
 
 use super::assistant::AssistantMessageError;
@@ -499,6 +500,36 @@ pub struct CompactMetadata {
     /// Relink info for a partial compact that preserved a segment;
     /// unset when everything was summarized.
     pub preserved_segment: Option<PreservedSegment>,
+}
+
+impl CompactMetadata {
+    /// The compaction as the user sees it, so they know it happened:
+    /// one notification, never fatal, of the kind `compaction` (the
+    /// kind the Codex agent says its own compactions by), with who
+    /// asked for it and how many tokens the conversation held
+    /// before.
+    pub fn into_chunks(
+        self,
+        chunks: &mut Vec<response::AgenticLoopChunk>,
+    ) {
+        let trigger = match self.trigger {
+            CompactTrigger::Manual => "manual",
+            CompactTrigger::Auto => "auto",
+        };
+        chunks.push(response::AgenticLoopChunk::Notification(
+            response::NotificationChunk {
+                r#type: Default::default(),
+                is_fatal: false,
+                message: serde_json::json!({
+                    "kind": "compaction",
+                    "message": "claude code compacted the conversation",
+                    "trigger": trigger,
+                    "pre_tokens": self.pre_tokens,
+                }),
+                meta: None,
+            },
+        ));
+    }
 }
 
 /// Who asked for a compaction.

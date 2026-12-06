@@ -713,6 +713,11 @@ it. With `true` it can.
   structured decisions.
 - **A message sent while the agent is working joins what it is
   doing.**
+- **You see when the conversation is compacted.** When Claude Code
+  compacts the conversation to fit the model's context, a
+  notification says so, never fatal: `"kind": "compaction"`, with
+  `"trigger"` `auto` or `manual` and `"pre_tokens"`, how many tokens
+  the conversation held before.
 
 ## Several subscriptions
 
