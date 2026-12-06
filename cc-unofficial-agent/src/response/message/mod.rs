@@ -10,8 +10,8 @@
 //! and MCP-connector content blocks, the wider citation family, the
 //! typed container and context-management shapes, and the compaction
 //! delta. Nothing invented — every widened shape is ported from a
-//! mechanical port of the newer SDK. The API's token counts are not
-//! typed: see rule 4 of the [response module](super).
+//! mechanical port of the newer SDK. The tokens an API call spends
+//! are not typed: see rule 4 of the [response module](super).
 //!
 //! - [`Message`] is `BetaMessage`, whose content is
 //!   [`ContentBlock`]s.

@@ -28,11 +28,12 @@
 //!    said.
 //! 3. **Unknown FIELDS pass**, as they do through the source's own
 //!    non-strict schemas.
-//! 4. **Token counts are not typed.** The harness keeps no count of
-//!    tokens, so the counts Claude Code reports pass as unknown
-//!    fields do: an API message's `usage`, a `message_delta`'s, a
+//! 4. **The tokens spent are not typed.** The harness keeps no count
+//!    of what a run spends, so those counts pass as unknown fields
+//!    do: an API message's `usage`, a `message_delta`'s, a
 //!    `result`'s `usage` and `modelUsage`, and a background task's
-//!    `total_tokens`.
+//!    `total_tokens`. The sizes of the conversation, in tokens, that
+//!    a compaction or a context-management edit reports stay typed.
 //!
 //! # Reading order matters less than it looks
 //!
