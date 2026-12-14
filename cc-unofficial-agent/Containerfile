@@ -76,7 +76,8 @@ ENV PIP_BREAK_SYSTEM_PACKAGES=1
 
 COPY --from=build /build/target/release/cc-unofficial-agent /usr/local/bin/cc-unofficial-agent
 
-# The image's arguments schema and its description, read by the proxy.
+# The image's arguments schema and its description, read by the proxy,
+# and its icons, read by the registry when the image is pushed.
 COPY cc-unofficial-agent/.diverge /.diverge
 
 # The harness's own server, on the loopback: 8080, or whatever `PORT`
