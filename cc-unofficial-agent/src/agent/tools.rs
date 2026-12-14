@@ -3,44 +3,47 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-/// The built-in tools Claude Code is given, every one stated.
-///
-/// Claude Code's `--tools` flag takes the exact set of built-ins the
-/// model may call, and this is that set: a switch per tool, each an
-/// `Option<bool>` where ABSENT IS OFF — the same as `false` — so
-/// nothing is on by omission and a request names only what it
-/// turns on. The harness renders the `true` switches as the flag's
-/// list, in this order, after the always-on names.
-///
-/// Always on, no switch: the `mcp__*` tools — the caller's own
-/// tools, served through the proxy — are not built-ins and are
-/// present whatever `--tools` says: the tool channel is what the
-/// protocol is built around. Beside them the harness always lists
-/// the four MCP resource built-ins (`ListMcpResources`,
-/// `ReadMcpResource`, `ReadMcpResourceDir`, `RefreshMcpTools` — the
-/// caller's resources, through the same proxy), `Skill` (skills are
-/// the directories mounted under `~/.claude/skills`; the tool is
-/// offered whether or not any are, and a call names a skill that is
-/// not there fails as "unknown skill"), and `ToolSearch`, by which
-/// the model loads deferred tools' schemas.
-///
-/// Always off, no switch: `LSP` (nothing in the image installs a
-/// language server). Nor does a switch exist for what cannot work
-/// in the container, which the harness never lists:
-/// `AskUserQuestion`, `EnterPlanMode`,
-/// `ExitPlanMode`, `ProposeGoal` and `ProposeSkills` (a call waits
-/// on a user who is not there); `CronCreate`, `CronDelete`,
-/// `CronList` and `ScheduleWakeup` (the container does not outlive
-/// the run); `Artifact`, `Projects`, `ClaudeDesign`, `RemoteTrigger`,
-/// `PushNotification`, `SendFeedback`, `ReadNotifications`,
-/// `ShowOnboardingRolePicker` and `EndConversation` (claude.ai
-/// account and host features). Nor for the legacy names the binary
-/// still answers to (`MultiEdit`, `BashOutput`, `KillShell`): they
-/// are the old spellings of switches here.
-///
-/// Whether the pinned build honors every name here under `-p` with
-/// stream-json input is a live-run check, not a promise of this
-/// type; the names are as the runtime spells them.
+/// Claude Code's built-in tools, each a switch: `true` is on, and one
+/// left out or `false` is off.
+//
+// The built-in tools Claude Code is given, every one stated.
+//
+// Claude Code's `--tools` flag takes the exact set of built-ins the
+// model may call, and this is that set: a switch per tool, each an
+// `Option<bool>` where ABSENT IS OFF — the same as `false` — so
+// nothing is on by omission and a request names only what it
+// turns on. The harness renders the `true` switches as the flag's
+// list, in this order, after the always-on names.
+//
+// Always on, no switch: the `mcp__*` tools — the caller's own
+// tools, served through the proxy — are not built-ins and are
+// present whatever `--tools` says: the tool channel is what the
+// protocol is built around. Beside them the harness always lists
+// the four MCP resource built-ins (`ListMcpResources`,
+// `ReadMcpResource`, `ReadMcpResourceDir`, `RefreshMcpTools` — the
+// caller's resources, through the same proxy), `Skill` (skills are
+// the directories mounted under `~/.claude/skills`; the tool is
+// offered whether or not any are, and a call names a skill that is
+// not there fails as "unknown skill"), and `ToolSearch`, by which
+// the model loads deferred tools' schemas.
+//
+// Always off, no switch: `LSP` (nothing in the image installs a
+// language server). Nor does a switch exist for what cannot work
+// in the container, which the harness never lists:
+// `AskUserQuestion`, `EnterPlanMode`,
+// `ExitPlanMode`, `ProposeGoal` and `ProposeSkills` (a call waits
+// on a user who is not there); `CronCreate`, `CronDelete`,
+// `CronList` and `ScheduleWakeup` (the container does not outlive
+// the run); `Artifact`, `Projects`, `ClaudeDesign`, `RemoteTrigger`,
+// `PushNotification`, `SendFeedback`, `ReadNotifications`,
+// `ShowOnboardingRolePicker` and `EndConversation` (claude.ai
+// account and host features). Nor for the legacy names the binary
+// still answers to (`MultiEdit`, `BashOutput`, `KillShell`): they
+// are the old spellings of switches here.
+//
+// Whether the pinned build honors every name here under `-p` with
+// stream-json input is a live-run check, not a promise of this
+// type; the names are as the runtime spells them.
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema, Default,
 )]
