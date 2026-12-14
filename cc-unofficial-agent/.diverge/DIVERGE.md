@@ -340,7 +340,7 @@ credential, so make the keyring and fill it before the first message:
 
 ```bash
 diverge run tools templates create '{
-  "image": {"digest": "sha256:137db1f15896982ea78e1dc0c12d6a45a0f1adc9248b290007322e106649f007",
+  "image": {"digest": "sha256:106d21c835b311eaad9932b5e6df961a804522c8c40b4243b56a410a82706906",
             "references": [{"registry": "registry.diverge.network", "name": "ronald/cc-unofficial-keyring"}]},
   "extra_memory": 0,
   "extra_disk": 0,
