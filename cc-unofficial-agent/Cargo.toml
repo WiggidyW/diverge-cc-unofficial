@@ -33,7 +33,7 @@ sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio",
 indexmap = { version = "2.14.2", features = ["serde"] }
 # The chunk vocabulary's content types (tool responses, text/image
 # content) — model types only, no transport.
-rmcp = { version = "3.11.0", default-features = false }
+rmcp = { version = "3.16.0", default-features = false }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = { version = "1.0.154", features = ["preserve_order"] }
 # `fs` for the continuation's files; `process`, `io-util` and `sync`
