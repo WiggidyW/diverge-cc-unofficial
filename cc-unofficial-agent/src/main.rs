@@ -211,8 +211,8 @@ async fn run(
     // declares no structured decisions, so a decision is never taken;
     // and it never asks for a run of its own, so none is taken.
     // Refused before anything is claimed, so nothing is to undo.
-    let request = match request {
-        run::request::Request::Chat { messages } => enqueue::request::Request { messages },
+    let messages = match request {
+        run::request::Request::Chat { messages } => messages,
         run::request::Request::StructuredDecisions(_) => {
             return Err((
                 StatusCode::BAD_REQUEST,
@@ -252,7 +252,7 @@ async fn run(
     };
     installed(&client).await?;
 
-    if request.messages.is_empty() {
+    if messages.is_empty() {
         return Err((
             StatusCode::BAD_REQUEST,
             Json(serde_json::json!({
@@ -264,7 +264,7 @@ async fn run(
     // Every message's blocks, converted, as one stdin line: the run's
     // prompt is one message to Claude Code, whichever the caller sent.
     let mut blocks = Vec::new();
-    for message in &request.messages {
+    for message in &messages {
         match spawn::blocks(&message.content) {
             Ok(converted) => blocks.extend(converted),
             Err(error) => return Err((StatusCode::BAD_REQUEST, Json(error))),
@@ -340,7 +340,7 @@ async fn run(
         ));
     }
 
-    let stream = match spawn::spawn(agent, session_id, request.messages, blocks, claim, order, pool.clone()).await {
+    let stream = match spawn::spawn(agent, session_id, messages, blocks, claim, order, pool.clone()).await {
         Ok(stream) => stream,
         Err(error) => {
             return Err((
@@ -490,7 +490,19 @@ async fn register(State(client): State<Arc<Client>>, Json(request): Json<registe
 /// answer.
 async fn enqueue(State(client): State<Arc<Client>>, Json(request): Json<enqueue::request::Request>) -> Result<StatusCode, Refusal> {
     installed(&client).await?;
-    if request.messages.is_empty() {
+    let messages = match request {
+        enqueue::request::Request::Chat { messages } => messages,
+        enqueue::request::Request::StructuredDecisions(_) => {
+            return Err((
+                StatusCode::BAD_REQUEST,
+                Json(serde_json::json!({
+                    "kind": "content",
+                    "error": "this agent takes no structured decisions",
+                })),
+            ));
+        }
+    };
+    if messages.is_empty() {
         return Err((
             StatusCode::BAD_REQUEST,
             Json(serde_json::json!({
@@ -500,13 +512,13 @@ async fn enqueue(State(client): State<Arc<Client>>, Json(request): Json<enqueue:
         ));
     }
     let mut blocks = Vec::new();
-    for message in &request.messages {
+    for message in &messages {
         match spawn::blocks(&message.content) {
             Ok(converted) => blocks.extend(converted),
             Err(error) => return Err((StatusCode::BAD_REQUEST, Json(error))),
         }
     }
-    match spawn::enqueue(request.messages, blocks).await {
+    match spawn::enqueue(messages, blocks).await {
         Ok(()) => Ok(StatusCode::NO_CONTENT),
         Err(spawn::Closed) => Err((
             StatusCode::CONFLICT,
