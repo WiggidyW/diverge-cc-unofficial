@@ -173,13 +173,13 @@ pub async fn set_anthropic_api_key(state: &State, parameters: SetAnthropicApiKey
     if parameters.anthropic_api_key.is_empty() {
         return Err(Failure::Empty("anthropic_api_key"));
     }
-    state.store.set_api_key(state.daemon.client(), &parameters.anthropic_api_key).await?;
+    state.store.set_api_key(state.civilization.client(), &parameters.anthropic_api_key).await?;
     Ok(Done {})
 }
 
 /// List the OAuth tokens.
 pub async fn list_claude_code_oauth_tokens(state: &State) -> Result<ClaudeCodeOauthTokens, Failure> {
-    let listed = state.store.list(state.daemon.client()).await?;
+    let listed = state.store.list(state.civilization.client()).await?;
     let mut claude_code_oauth_tokens = Vec::with_capacity(listed.len());
     for token in listed {
         claude_code_oauth_tokens.push(ClaudeCodeOauthToken {
@@ -197,12 +197,12 @@ pub async fn add_claude_code_oauth_token(state: &State, parameters: AddClaudeCod
     if parameters.claude_code_oauth_token.is_empty() {
         return Err(Failure::Empty("claude_code_oauth_token"));
     }
-    Ok(Added { id: state.store.add(state.daemon.client(), &parameters.claude_code_oauth_token).await? })
+    Ok(Added { id: state.store.add(state.civilization.client(), &parameters.claude_code_oauth_token).await? })
 }
 
 /// Delete an OAuth token.
 pub async fn delete_claude_code_oauth_token(state: &State, parameters: DeleteClaudeCodeOauthToken) -> Result<Done, Failure> {
-    if state.store.delete(state.daemon.client(), parameters.id).await? {
+    if state.store.delete(state.civilization.client(), parameters.id).await? {
         Ok(Done {})
     } else {
         Err(Failure::NoToken(parameters.id))
@@ -249,14 +249,14 @@ fn listed(runs: Vec<crate::store::Run>) -> Runs {
 /// List the runs of one OAuth token.
 pub async fn list_claude_code_oauth_token_runs(state: &State, parameters: ListClaudeCodeOauthTokenRuns) -> Result<Runs, Failure> {
     let limit = limit(parameters.limit)?;
-    if !state.store.exists(state.daemon.client(), parameters.id).await? {
+    if !state.store.exists(state.civilization.client(), parameters.id).await? {
         return Err(Failure::NoToken(parameters.id));
     }
-    Ok(listed(state.store.runs_of_oauth_token(state.daemon.client(), parameters.id, parameters.before_index, limit).await?))
+    Ok(listed(state.store.runs_of_oauth_token(state.civilization.client(), parameters.id, parameters.before_index, limit).await?))
 }
 
 /// List the runs of the API key that is set now.
 pub async fn list_anthropic_api_key_runs(state: &State, parameters: ListAnthropicApiKeyRuns) -> Result<Runs, Failure> {
     let limit = limit(parameters.limit)?;
-    Ok(listed(state.store.runs_of_api_key(state.daemon.client(), parameters.before_index, limit).await?))
+    Ok(listed(state.store.runs_of_api_key(state.civilization.client(), parameters.before_index, limit).await?))
 }

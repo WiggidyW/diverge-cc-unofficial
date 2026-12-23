@@ -6,7 +6,7 @@
 //! whole document, carried by the image's `/.diverge/DIVERGE.md`, the one
 //! place the proxy reads it from. No member names a tool: the agent
 //! declares its keyring and nothing else, and every other tool it is
-//! served is one its record lists on the daemon.
+//! served is one its record lists on the civilization.
 
 mod agent;
 mod effort;

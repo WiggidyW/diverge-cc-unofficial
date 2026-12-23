@@ -16,7 +16,7 @@ use super::{Effort, Tools};
 // What it does expose is its tools: [`tools`](Self::tools) is the
 // exact set of built-ins the model is given, every switch stated,
 // passed to Claude Code as `--tools`. The tools of the other kind,
-// the tool containers the daemon serves it, are no argument: they
+// the tool containers the civilization serves it, are no argument: they
 // are the ones the agent's record lists.
 //
 // # Credentials
