@@ -41,7 +41,7 @@ const REPOSITORY: &str = "ronald/cc-unofficial-keyring";
 /// image and its keyring's are released as a pair, the keyring first,
 /// and this is set to what that release published before the agent
 /// is released. Version 1.0.2.
-const KEYRING_DIGEST: &str = "sha256:106d21c835b311eaad9932b5e6df961a804522c8c40b4243b56a410a82706906";
+const KEYRING_DIGEST: &str = "sha256:3ab7eed82574ce2581a217eec35b6de47babd134c552f9330d389b2a32656f60";
 
 /// The tool template the agent declares: the keyring's image, with
 /// nothing beyond what the image needs, no mount, and as its one
