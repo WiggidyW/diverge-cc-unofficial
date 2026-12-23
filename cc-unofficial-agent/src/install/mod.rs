@@ -109,7 +109,12 @@ enum Next {
 ///    anything is unpacked**, so the agents waiting behind do not
 ///    wait on this one's unpacking. A container that dies holding it
 ///    lets go by dying.
-/// 7. **The cache failing is the install failing.** A database that
+/// 7. **An install whose program does not run is not one.** A fresh
+///    install is checked before it is cached ([`npm::install`]), and
+///    a cached one as it is unpacked ([`npm::runnable`]). A cached one
+///    that does not run is installed again, under the lock, unless
+///    another container did that meanwhile.
+/// 8. **The cache failing is the install failing.** A database that
 ///    will not answer is an error, and npm is not run in its place:
 ///    an agent that quietly installed from the network every time
 ///    would hide exactly what this is for.
@@ -126,13 +131,17 @@ async fn prepare(client: &Client) -> Result<(), Error> {
 /// Rules 1 to 6 of [`prepare`].
 async fn cached(url: &str, pool: &PgPool) -> Result<(), Error> {
     store::ensure(pool).await?;
-    // Rule 1.
+    // Rule 1, where what is unpacked runs: rule 7.
+    let mut broken = false;
     if store::state(pool).await? == State::Fresh && archive::restore(pool).await? {
-        return Ok(());
+        if npm::runnable().await? {
+            return Ok(());
+        }
+        broken = true;
     }
     // Rule 2.
     let lock = Lock::acquire(url, lock_number()).await?;
-    let outcome = held(pool).await;
+    let outcome = if broken { reinstalled(pool).await } else { held(pool).await };
     // Rule 6: let go first, whatever happened.
     let released = lock.release().await;
     match outcome? {
@@ -140,6 +149,10 @@ async fn cached(url: &str, pool: &PgPool) -> Result<(), Error> {
         Next::Restore => {
             if !archive::restore(pool).await? {
                 return Err(Error::Gone);
+            }
+            // Rule 7.
+            if !npm::runnable().await? {
+                return Err(Error::Unrunnable);
             }
         }
     }
@@ -173,6 +186,17 @@ async fn held(pool: &PgPool) -> Result<Next, Error> {
             Err(error) => Err(error),
         },
     }
+}
+
+/// Rule 7 of [`prepare`], under the lock: a cached install that did
+/// not run. Unpacked again, in case another container installed anew
+/// meanwhile; installed from nothing where it still does not run.
+async fn reinstalled(pool: &PgPool) -> Result<Next, Error> {
+    if archive::restore(pool).await? && npm::runnable().await? {
+        return Ok(Next::Ready);
+    }
+    fresh(pool).await?;
+    Ok(Next::Ready)
 }
 
 /// Rule 4 of [`prepare`]: install from nothing, and cache it.

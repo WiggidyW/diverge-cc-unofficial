@@ -34,6 +34,9 @@ pub enum Error {
     /// The cache said the install was there, and then had no archive
     /// of it. Nothing deletes one, so this is a cache someone emptied.
     Gone,
+    /// Claude Code was installed, its install script run, and its
+    /// program is still not one the kernel runs.
+    Unrunnable,
 }
 
 impl fmt::Display for Error {
@@ -47,6 +50,7 @@ impl fmt::Display for Error {
             Error::Tar(error) => write!(f, "the install's archive could not be read or written: {error}"),
             Error::Archive { .. } => write!(f, "the install's archive failed"),
             Error::Gone => write!(f, "the install's cache lost the archive while it was being read"),
+            Error::Unrunnable => write!(f, "Claude Code was installed, and its program is not one that runs: its install script did not put the native program in place"),
         }
     }
 }
@@ -77,6 +81,10 @@ impl Error {
             }),
             Error::Files(_) | Error::Tar(_) | Error::Manifest(_) => serde_json::json!({
                 "kind": "files",
+                "error": self.to_string(),
+            }),
+            Error::Unrunnable => serde_json::json!({
+                "kind": "install",
                 "error": self.to_string(),
             }),
             Error::Npm(_) => serde_json::json!({
