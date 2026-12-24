@@ -360,7 +360,7 @@ its template says `"keyring_manager": true`.
 
 ```bash
 diverge run tools templates create '{
-  "image": {"digest": "sha256:2c1803ada06fb3fc74786ff253c74a09ea20778c7d5d3a24105f55ad69cdea4e",
+  "image": {"digest": "sha256:82be78361bf0eab65c15abaf873a78ec2a7ac1e79a5d6b91e8757dd84b3d3c57",
             "references": [{"registry": "registry.diverge.network", "name": "ronald/cc-unofficial-keyring"}]},
   "extra_memory": 0,
   "extra_disk": 0,
