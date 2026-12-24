@@ -289,7 +289,7 @@ dependencies = [
 
 [[package]]
 name = "cc-unofficial-agent"
-version = "1.0.5"
+version = "1.0.6"
 dependencies = [
  "async-stream",
  "axum",
@@ -308,7 +308,7 @@ dependencies = [
 
 [[package]]
 name = "cc-unofficial-keyring"
-version = "1.0.5"
+version = "1.0.6"
 dependencies = [
  "axum",
  "diverge-sdk",
@@ -606,9 +606,9 @@ dependencies = [
 
 [[package]]
 name = "diverge-sdk"
-version = "1.1.1"
+version = "1.1.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3dfc1235a4d6719af4bb6cca54a53e8a9a3b0d84e521bc3a51ddfd2cb204b2de"
+checksum = "e3a21b724634f0fcc48ced5ff7d5213863ab7943594a6f98083b9c5caf972bad"
 dependencies = [
  "aes-gcm",
  "axum",
@@ -635,7 +635,6 @@ dependencies = [
  "sha2",
  "tokio",
  "tokio-tungstenite 0.30.0",
- "uuid",
  "windows-sys 0.61.2",
  "x25519-dalek",
  "zeroize",
