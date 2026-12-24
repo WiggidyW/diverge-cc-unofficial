@@ -1,19 +1,26 @@
-//! Claude Code, installed once for every agent of the image.
+//! Claude Code, installed when a container starts: from the cache, or
+//! from npm, as the agent's `use_install_cache` says.
 //!
 //! The image ships WITHOUT Claude Code, for licensing reasons, so it
 //! is installed from npm when a container starts. Installing is the
 //! slow part of starting an agent, and the network's. One image may
-//! have a hundred agents, each a container of its own. So what npm
-//! installed is kept, whole, in the compartment of the scope `image`,
-//! which every container of the image reaches; and an agent that finds it there
-//! unpacks it and asks the network for nothing.
+//! have a hundred agents, each a container of its own. So where the
+//! agent's `use_install_cache` is `true`, what npm installed is kept,
+//! whole, in the compartment of the scope `image`, which every
+//! container of the image reaches; and an agent that finds it there
+//! unpacks it and asks the network for nothing. Where it is `false`,
+//! every container installs from npm as it starts, and the compartment
+//! is never reached: the cache costs more than it saves where the
+//! civilization's database is far from the provider, since keeping
+//! and unpacking the install cross that distance.
 //!
 //! What is installed is the LATEST Claude Code, whatever that is when
 //! the install is made: no version is named. The cached install is
 //! checked against the latest once it is 48 hours old. So every agent
-//! of the image runs one version, which changes at most that often,
-//! and a release of Claude Code that this harness cannot drive breaks
-//! the image until a new one is made.
+//! of the image that uses the cache runs one version, which changes at
+//! most that often; one that does not runs the latest when it started.
+//! A release of Claude Code that this harness cannot drive breaks the
+//! image until a new one is made.
 //!
 //! [`prepared`] is the whole of it. [`store`] is the tables, [`lock`]
 //! the lock, [`archive`] the packing and unpacking, and [`npm`] the
@@ -75,10 +82,11 @@ enum Next {
     Restore,
 }
 
-/// Put Claude Code in [`BASE`], from the cache where it has it and
-/// from npm where it has not.
+/// Put Claude Code in [`BASE`]: from npm alone where the agent's
+/// `use_install_cache` is `false`; otherwise from the cache where it
+/// has it, and from npm where it has not.
 ///
-/// The rules:
+/// The rules, where the cache is used:
 ///
 /// 1. **Cached and fresh: unpack.** An install checked against the
 ///    latest within the last 48 hours is unpacked as it is. No lock
@@ -118,7 +126,20 @@ enum Next {
 ///    will not answer is an error, and npm is not run in its place:
 ///    an agent that quietly installed from the network every time
 ///    would hide exactly what this is for.
+///
+/// Where it is not, npm installs the latest into an empty [`BASE`],
+/// checked as rule 7 checks a fresh install, and nothing is kept: npm
+/// failing is the install failing. Whether the cache is used is the
+/// registered agent's to say, so nothing is installed before an agent
+/// is registered.
 async fn prepare(client: &Client) -> Result<(), Error> {
+    let Some(agent) = crate::registration::registered() else {
+        return Err(Error::Unregistered);
+    };
+    if !agent.use_install_cache {
+        archive::empty().await?;
+        return npm::install().await;
+    }
     let url = client.postgres_url(Scope::Image);
     // One connection for the tables and the states, and one for an
     // archive's transaction; the lock has its own.

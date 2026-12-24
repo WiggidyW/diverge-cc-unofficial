@@ -37,6 +37,9 @@ pub enum Error {
     /// Claude Code was installed, its install script run, and its
     /// program is still not one the kernel runs.
     Unrunnable,
+    /// No agent has been registered, so whether to use the cache is
+    /// not known yet.
+    Unregistered,
 }
 
 impl fmt::Display for Error {
@@ -51,6 +54,7 @@ impl fmt::Display for Error {
             Error::Archive { .. } => write!(f, "the install's archive failed"),
             Error::Gone => write!(f, "the install's cache lost the archive while it was being read"),
             Error::Unrunnable => write!(f, "Claude Code was installed, and its program is not one that runs: its install script did not put the native program in place"),
+            Error::Unregistered => write!(f, "no agent has been registered"),
         }
     }
 }
@@ -89,6 +93,10 @@ impl Error {
             }),
             Error::Npm(_) => serde_json::json!({
                 "kind": "npm",
+                "error": self.to_string(),
+            }),
+            Error::Unregistered => serde_json::json!({
+                "kind": "unregistered",
                 "error": self.to_string(),
             }),
         }

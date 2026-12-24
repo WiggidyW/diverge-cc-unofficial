@@ -17,6 +17,10 @@
         "description": "Whether the agent itself may change the credentials it signs\nin with: set the API key, and list, add and delete OAuth\ntokens. With `false` it signs in from its keyring and cannot\nchange what is in it.",
         "type": "boolean"
       },
+      "use_install_cache": {
+        "description": "Whether Claude Code's install is kept in the database, for every\nagent of this image to unpack: with `true`, the first container to\nstart installs Claude Code from npm and keeps it, and the others\nunpack what was kept; with `false`, every container installs it\nfrom npm as it starts, and nothing is kept.",
+        "type": "boolean"
+      },
       "tools": {
         "description": "Claude Code's built-in tools to switch on. Each one left out\nor `false` is off, and with `tools` left out all of them are\noff. The tools Diverge serves the agent, and `Skill`, are\nalways on.",
         "$ref": "#/$defs/Tools",
@@ -43,7 +47,8 @@
     },
     "required": [
       "model",
-      "keyring_manager"
+      "keyring_manager",
+      "use_install_cache"
     ],
     "$defs": {
       "Tools": {
@@ -294,8 +299,10 @@ Code's own terms apply to you.
     `claude setup-token`. It prints a token that lasts a year;
   - an Anthropic API key.
 - **A provider that reaches the npm registry.** The image does not
-  contain Claude Code: the first agent to start fetches it, and takes
-  longer to start.
+  contain Claude Code: an agent fetches it as it starts. With
+  `use_install_cache` `true` only the first agent to start fetches it,
+  and takes longer to start; with `false` every agent does, each time
+  it starts.
 
 ## Setting it up
 
@@ -307,7 +314,7 @@ diverge run agents templates create '{
             "references": [{"registry": "registry.diverge.network", "name": "ronald/cc-unofficial-agent"}]},
   "extra_memory": 0,
   "extra_disk": 0,
-  "arguments": {"model": "claude-opus-5-5", "keyring_manager": false}
+  "arguments": {"model": "claude-opus-5-5", "keyring_manager": false, "use_install_cache": true}
 }'
 # {"created":"<agent template id>"}
 diverge run agents create '{"template":"<agent template id>","name":"<name>"}'
@@ -317,6 +324,7 @@ diverge run agents create '{"template":"<agent template id>","name":"<name>"}'
 |---|---|
 | `model` | The model to run, as Claude Code names it. Required. |
 | `keyring_manager` | `true` or `false`: whether the agent itself may change the credentials it signs in with. Required. |
+| `use_install_cache` | `true` or `false`: whether Claude Code's install is kept for every agent of this image to unpack (`true`), or installed from npm each time an agent starts (`false`). Required. |
 | `tools` | Claude Code's built-in tools to switch on, each `true` or `false`. Left out, all of them are off. The tools Diverge serves the agent, and `Skill`, are always on. |
 | `thinking` | `true` or `false`: whether to think before answering. |
 | `effort` | How much to think, with `thinking` on: `low`, `medium`, `high`, `xhigh` or `max`. |
@@ -331,6 +339,13 @@ web_fetch  web_search  enter_worktree  exit_worktree  sleep
 ```
 
 For example `"tools": {"bash": true, "read": true, "edit": true}`.
+
+**Choosing `use_install_cache`.** The install is kept in the
+civilization's database, so keeping it and unpacking it cross the
+distance between the civilization and the provider: about 160 MB each
+way. Where the two are near each other, `true` saves every agent but
+the first the download. Where they are far apart, `false` is faster:
+the provider fetches Claude Code from npm in seconds.
 
 ### 2. Put a credential in its keyring
 
@@ -439,9 +454,11 @@ The conversation, for as long as the agent exists.
 ## What to know before you rely on it
 
 - **Claude Code's version is not fixed.** Agents of this image run the
-  latest Claude Code, all the same version, which may change every two
-  days. A release of Claude Code this image cannot drive breaks it
-  until a new image is published.
+  latest Claude Code, which may change every two days. With
+  `use_install_cache` `true` they all run the same version, checked
+  against the latest at most every two days; with `false` each runs
+  the latest when it started. A release of Claude Code this image
+  cannot drive breaks it until a new image is published.
 - **After a switch of credential in the middle of a run, the agent is
   told to continue.** It picks up where it was, and may repeat the
   step it was on.
@@ -455,7 +472,7 @@ The conversation, for as long as the agent exists.
 |---|---|---|
 | The run fails with "the keyring holds no credential to try for this model" | Nothing was added, or it was added to a keyring made from another template | Step 2 again, exactly as written. It is right when `diverge run agents get '{"agent":{"name":"<name>"}}'` shows, under `dependencies`, the keyring template id you added to |
 | The same, with credentials in the keyring | Every token is out of usage for the model, and there is no API key | Wait for a token's usage to reset, or add another |
-| The first agent fails to start | The provider could not reach the npm registry | Let it, and send the message again |
+| The first agent fails to start, or with `use_install_cache` `false` any agent | The provider could not reach the npm registry | Let it, and send the message again |
 | The run fails with `"kind": "exited"` | Claude Code itself stopped before the run was over | Its `stderr` member is the end of what Claude Code said, which names the cause |
 | Every run ends with an `authorization` notification | The token expired, or the key was revoked | Add a new one to the keyring |
 

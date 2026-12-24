@@ -33,6 +33,12 @@ pub struct Agent {
     /// tokens. With `false` it signs in from its keyring and cannot
     /// change what is in it.
     pub keyring_manager: bool,
+    /// Whether Claude Code's install is kept in the database, for every
+    /// agent of this image to unpack: with `true`, the first container to
+    /// start installs Claude Code from npm and keeps it, and the others
+    /// unpack what was kept; with `false`, every container installs it
+    /// from npm as it starts, and nothing is kept.
+    pub use_install_cache: bool,
     /// Claude Code's built-in tools to switch on. Each one left out
     /// or `false` is off, and with `tools` left out all of them are
     /// off. The tools Diverge serves the agent, and `Skill`, are

@@ -7,7 +7,8 @@ the agent.
 
 This project is not made, endorsed or supported by Anthropic. Claude
 Code's own terms apply to you. The image does not contain Claude Code:
-the agent installs the latest version from the npm registry.
+the agent installs the latest version from the npm registry, and with
+`use_install_cache` keeps it for every agent of the image.
 
 Two images, each with a page of its own that says how to set it up and
 use it:
