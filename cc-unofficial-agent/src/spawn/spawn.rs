@@ -24,6 +24,7 @@ use crate::response;
 use super::error;
 use super::ledger;
 use super::session_id;
+use super::stderr;
 use super::stdin;
 use super::writer;
 
@@ -83,7 +84,7 @@ pub async fn spawn(
     // word.
     let uuid = Uuid::new_v4().to_string();
     ledger::open(uuid.clone(), stdin::user_message_line(blocks, uuid)).await;
-    let (child, child_stdout) = match launch(&agent, session_id.as_deref(), &credential).await {
+    let (child, child_stdout, said) = match launch(&agent, session_id.as_deref(), &credential).await {
         Ok(launched) => launched,
         Err(error) => {
             close().await;
@@ -91,7 +92,7 @@ pub async fn spawn(
         }
     };
     let run = Run { agent, session_id, credential, credentials, instance };
-    Ok(read(child_stdout, child, claim, messages, run))
+    Ok(read(child_stdout, child, said, claim, messages, run))
 }
 
 /// What a run carries from one process to the next.
@@ -121,7 +122,7 @@ async fn launch(
     agent: &Agent,
     session_id: Option<&str>,
     credential: &Credential,
-) -> io::Result<(process::Child, process::ChildStdout)> {
+) -> io::Result<(process::Child, process::ChildStdout, tokio::task::JoinHandle<String>)> {
     let mut command = process::Command::new(crate::install::PROGRAM);
     command
         .arg("-p")
@@ -159,8 +160,14 @@ async fn launch(
         .arg(tools_flag(&agent.tools))
         // Claude Code says when it has gone idle: the run's end.
         .env("CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS", "1")
+        // The container is the sandbox, and Claude Code runs in it
+        // as root: without this it refuses
+        // `--dangerously-skip-permissions` as root, and exits at once.
+        .env("IS_SANDBOX", "1")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
+        // Read to its end, its last words kept: see [`stderr`].
+        .stderr(Stdio::piped())
         // A dropped stream is an abandoned run: the runtime kills the
         // child, and the Teardown guard settles the rest.
         .kill_on_drop(true);
@@ -186,14 +193,20 @@ async fn launch(
     let mut child = command.spawn()?;
     let mut child_stdin = child.stdin.take().expect("stdin piped above");
     let child_stdout = child.stdout.take().expect("stdout piped above");
+    let said = stderr::tail(child.stderr.take().expect("stderr piped above"));
 
     let mut writer = writer::WRITER.lock().await;
     let lines = ledger::take_held().await;
     stdin::write_lines(&mut child_stdin, &lines.concat()).await?;
     // The run open: enqueues write from here on.
     *writer = writer::Writer::Open(child_stdin);
-    Ok((child, child_stdout))
+    Ok((child, child_stdout, said))
 }
+
+/// How long a process whose stdout has ended is given to exit, and
+/// its stderr to be read to its end, before the run goes on without
+/// them.
+const EXIT: std::time::Duration = std::time::Duration::from_secs(5);
 
 /// The `--effort` value for an SDK tier, 1:1.
 /// The built-ins with no switch that are always on: the MCP
@@ -282,6 +295,7 @@ fn effort_flag(effort: Effort) -> &'static str {
 fn read(
     child_stdout: process::ChildStdout,
     child: process::Child,
+    said: tokio::task::JoinHandle<String>,
     claim: Claim,
     messages: Vec<Message>,
     run: Run,
@@ -295,6 +309,7 @@ fn read(
         let mut run = run;
         let mut child = child;
         let mut child_stdout = child_stdout;
+        let mut said = said;
         // One buffer for the whole stream: each record's chunks land
         // here, drain as yields, and the allocation stays.
         let mut chunks: Vec<AgenticLoopChunk> = Vec::new();
@@ -495,6 +510,17 @@ fn read(
             for held in std::mem::take(&mut evidence.held) {
                 yield held;
             }
+            // Its output ended with the run not over: where the process
+            // exited unsuccessfully, that is the run's death, with the
+            // end of what it said on stderr.
+            if !ended && switch.is_none()
+                && let Ok(Ok(status)) = tokio::time::timeout(EXIT, child.wait()).await
+                && !status.success()
+            {
+                let said = tokio::time::timeout(EXIT, &mut said).await.ok().and_then(Result::ok).unwrap_or_default();
+                yield Err(error::Error::Exited { status: status.code(), said });
+                break 'run;
+            }
             let Some(_failure) = switch else {
                 // The run is over: Claude Code went idle, or its
                 // output ended. A run that ended well tells the
@@ -532,9 +558,10 @@ fn read(
                 }
             };
             match launch(&run.agent, session_id.as_deref(), &run.credential).await {
-                Ok((next_child, next_stdout)) => {
+                Ok((next_child, next_stdout, next_said)) => {
                     child = next_child;
                     child_stdout = next_stdout;
+                    said = next_said;
                 }
                 Err(error) => {
                     yield Err(error::Error::Spawn(error));

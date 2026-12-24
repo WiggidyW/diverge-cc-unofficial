@@ -289,7 +289,7 @@ dependencies = [
 
 [[package]]
 name = "cc-unofficial-agent"
-version = "1.0.3"
+version = "1.0.4"
 dependencies = [
  "async-stream",
  "axum",
@@ -308,7 +308,7 @@ dependencies = [
 
 [[package]]
 name = "cc-unofficial-keyring"
-version = "1.0.3"
+version = "1.0.4"
 dependencies = [
  "axum",
  "diverge-sdk",

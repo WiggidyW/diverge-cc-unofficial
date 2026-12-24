@@ -1,6 +1,6 @@
 [package]
 name = "cc-unofficial-agent"
-version = "1.0.3"
+version = "1.0.4"
 edition.workspace = true
 authors.workspace = true
 description = "An unofficial agent container for Diverge that runs Claude Code"
@@ -46,6 +46,7 @@ tokio = { version = "1.54.1", default-features = false, features = [
     "process",
     "rt-multi-thread",
     "sync",
+    "time",
 ] }
 # What a subscription token's usage is kept under.
 sha2 = "0.11.1"

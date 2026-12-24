@@ -456,6 +456,7 @@ The conversation, for as long as the agent exists.
 | The run fails with "the keyring holds no credential to try for this model" | Nothing was added, or it was added to a keyring made from another template | Step 2 again, exactly as written. It is right when `diverge run agents get '{"agent":{"name":"<name>"}}'` shows, under `dependencies`, the keyring template id you added to |
 | The same, with credentials in the keyring | Every token is out of usage for the model, and there is no API key | Wait for a token's usage to reset, or add another |
 | The first agent fails to start | The provider could not reach the npm registry | Let it, and send the message again |
+| The run fails with `"kind": "exited"` | Claude Code itself stopped before the run was over | Its `stderr` member is the end of what Claude Code said, which names the cause |
 | Every run ends with an `authorization` notification | The token expired, or the key was revoked | Add a new one to the keyring |
 
 Source: [github.com/WiggidyW/diverge-cc-unofficial](https://github.com/WiggidyW/diverge-cc-unofficial).

@@ -34,6 +34,15 @@ pub enum Error {
     /// The next process could not be started, or the conversation's
     /// files could not be written for it.
     Spawn(std::io::Error),
+    /// Claude Code exited unsuccessfully before the run was over,
+    /// with `status` its exit code where it had one, and `said` the
+    /// end of what it wrote on stderr: see [`stderr`](super::stderr).
+    Exited {
+        /// The exit code, where the process had one.
+        status: Option<i32>,
+        /// The end of its stderr.
+        said: String,
+    },
 }
 
 /// A credential that failed, named by its place and never its value.
@@ -77,6 +86,13 @@ impl std::fmt::Display for Error {
             },
             Error::Continuation(error) => write!(f, "the conversation could not be read back: {error}"),
             Error::Spawn(error) => write!(f, "the next Claude Code process could not be started: {error}"),
+            Error::Exited { status, said } => {
+                match status {
+                    Some(status) => write!(f, "Claude Code exited with status {status} before the run was over")?,
+                    None => write!(f, "Claude Code was ended by a signal before the run was over")?,
+                }
+                if said.is_empty() { write!(f, ", saying nothing") } else { write!(f, ": {said}") }
+            }
         }
     }
 }
@@ -109,6 +125,12 @@ impl Error {
                 "kind": "spawn",
                 "error": self.to_string(),
             }),
+            Error::Exited { status, said } => serde_json::json!({
+                "kind": "exited",
+                "status": status,
+                "stderr": said,
+                "error": self.to_string(),
+            }),
         }
     }
 }
@@ -119,7 +141,7 @@ impl std::error::Error for Error {
             Error::Parse(error) => Some(error),
             Error::Continuation(error) => Some(error),
             Error::Spawn(error) => Some(error),
-            Error::RateLimit(_) | Error::Auth(_) | Error::Result(_) | Error::Credential(_) => {
+            Error::RateLimit(_) | Error::Auth(_) | Error::Result(_) | Error::Credential(_) | Error::Exited { .. } => {
                 None
             }
         }

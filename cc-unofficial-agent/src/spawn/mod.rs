@@ -48,6 +48,7 @@ mod error;
 mod ledger;
 mod session_id;
 mod spawn;
+mod stderr;
 mod stdin;
 mod writer;
 
