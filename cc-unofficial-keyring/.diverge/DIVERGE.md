@@ -40,8 +40,9 @@ Claude subscription.
 
 ## Setting it up
 
-Make the keyring for your Claude Code agent image, and give it to one
-agent of that image:
+Make the keyring for your Claude Code agent image, and give it to the
+agent you will keep it through: one that may use its tools (see "Who
+can use its tools"), such as a Citizen.
 
 ```bash
 diverge run tools templates create '{
@@ -52,7 +53,7 @@ diverge run tools templates create '{
   "arguments": {"cc_agent_digest": "sha256:<the Claude Code agent image's digest>"}
 }'
 # {"created":"<keyring template id>"}
-diverge run agents edit '{"agent":{"name":"<a Claude Code agent>"},"patch":[{"op":"add","path":"/tools/<keyring template id>","value":{}}]}'
+diverge run agents edit '{"agent":{"name":"<that agent>"},"patch":[{"op":"add","path":"/tools/<keyring template id>","value":{}}]}'
 ```
 
 - **`cc_agent_digest`** is the digest of the Claude Code agent image
@@ -60,22 +61,27 @@ diverge run agents edit '{"agent":{"name":"<a Claude Code agent>"},"patch":[{"op
 - **Copy the template as it is, and add nothing.** The agents find
   their keyring by this template: one that differs is another keyring,
   which no agent signs in from.
-- **Once is enough.** Every agent of that image signs in from it,
-  whether or not you gave it the keyring yourself.
+- **Once is enough.** Every agent of that image signs in from it, and
+  each of them has it already: the agent's image declares it.
 
 ## Using it
 
-Call its tools yourself:
+Call its tools through the agent you gave it to. That agent sees each
+of them as `cc-unofficial-keyring_<tool>`:
 
 ```bash
-K='{"tool":{"template":"<keyring template id>","owner":"template"}}'
-diverge run tools connect call-tool --name add_claude_code_oauth_token --arguments '{"claude_code_oauth_token":"<token>"}' "$K"
-diverge run tools connect call-tool --name set_anthropic_api_key --arguments '{"anthropic_api_key":"<key>"}' "$K"
-diverge run tools connect call-tool --name list_claude_code_oauth_tokens "$K"
-diverge run tools connect call-tool --name delete_claude_code_oauth_token --arguments '{"id":3}' "$K"
+A='{"agent":{"name":"<that agent>"}}'
+read -rsp 'token: ' T; echo
+diverge run agents connect call-tool --name cc-unofficial-keyring_add_claude_code_oauth_token --arguments "{\"claude_code_oauth_token\":\"$T\"}" "$A"; unset T
+read -rsp 'key: ' T; echo
+diverge run agents connect call-tool --name cc-unofficial-keyring_set_anthropic_api_key --arguments "{\"anthropic_api_key\":\"$T\"}" "$A"; unset T
+diverge run agents connect call-tool --name cc-unofficial-keyring_list_claude_code_oauth_tokens "$A"
+diverge run agents connect call-tool --name cc-unofficial-keyring_delete_claude_code_oauth_token --arguments '{"id":3}' "$A"
 ```
 
-A credential typed on a command line stays in your shell's history.
+`read -s` takes the credential without showing it, and keeps it out of
+your shell's history. A credential typed on the command line itself
+stays there.
 
 | tool | what it does |
 |---|---|
@@ -124,7 +130,7 @@ before it failed.
 
 ## Who can use its tools
 
-- **You**, as above.
+- **You**, through an agent that has the keyring, as above.
 - **A Claude Code agent**, only where its template says
   `"keyring_manager": true`. It sees them as
   `cc-unofficial-keyring_add_claude_code_oauth_token` and so on.

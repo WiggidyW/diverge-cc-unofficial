@@ -335,30 +335,37 @@ For example `"tools": {"bash": true, "read": true, "edit": true}`.
 ### 2. Put a credential in its keyring
 
 Every agent made from this image signs in from one shared keyring, a
-tool of its own image. An agent cannot run until the keyring holds a
-credential, so make the keyring and fill it before the first message:
+tool of its own image, which the agent declares by itself. An agent
+cannot run until the keyring holds a credential, so fill it before the
+first message.
+
+The keyring is filled through an agent that may use its tools: give it
+to one, such as a Citizen. A Claude Code agent may use them only where
+its template says `"keyring_manager": true`.
 
 ```bash
 diverge run tools templates create '{
-  "image": {"digest": "sha256:106d21c835b311eaad9932b5e6df961a804522c8c40b4243b56a410a82706906",
+  "image": {"digest": "sha256:3ab7eed82574ce2581a217eec35b6de47babd134c552f9330d389b2a32656f60",
             "references": [{"registry": "registry.diverge.network", "name": "ronald/cc-unofficial-keyring"}]},
   "extra_memory": 0,
   "extra_disk": 0,
   "arguments": {"cc_agent_digest": "sha256:<this image's digest>"}
 }'
 # {"created":"<keyring template id>"}
-diverge run agents edit '{"agent":{"name":"<name>"},"patch":[{"op":"add","path":"/tools/<keyring template id>","value":{}}]}'
+diverge run agents edit '{"agent":{"name":"<that agent>"},"patch":[{"op":"add","path":"/tools/<keyring template id>","value":{}}]}'
 ```
 
-Then add a subscription's token, or set the API key, or both:
+Then add a subscription's token, or set the API key, or both, through
+that agent:
 
 ```bash
-diverge run tools connect call-tool --name add_claude_code_oauth_token \
-  --arguments '{"claude_code_oauth_token":"<token>"}' \
-  '{"tool":{"template":"<keyring template id>","owner":"template"}}'
-diverge run tools connect call-tool --name set_anthropic_api_key \
-  --arguments '{"anthropic_api_key":"<key>"}' \
-  '{"tool":{"template":"<keyring template id>","owner":"template"}}'
+A='{"agent":{"name":"<that agent>"}}'
+read -rsp 'token: ' T; echo
+diverge run agents connect call-tool --name cc-unofficial-keyring_add_claude_code_oauth_token \
+  --arguments "{\"claude_code_oauth_token\":\"$T\"}" "$A"; unset T
+read -rsp 'key: ' T; echo
+diverge run agents connect call-tool --name cc-unofficial-keyring_set_anthropic_api_key \
+  --arguments "{\"anthropic_api_key\":\"$T\"}" "$A"; unset T
 ```
 
 - **Copy the keyring's template as it is**, with the same digest of
@@ -367,8 +374,8 @@ diverge run tools connect call-tool --name set_anthropic_api_key \
   in from.
 - **This is done once.** Every later agent of this image shares the
   same keyring, and needs no step 2.
-- **A credential typed on a command line stays in your shell's
-  history.**
+- **`read -s` keeps the credential off the screen and out of your
+  shell's history.** One typed on the command line itself stays there.
 
 The keyring's other tools, which list and delete what it holds, are on
 its own page.
@@ -446,7 +453,7 @@ The conversation, for as long as the agent exists.
 
 | what you see | why | what to do |
 |---|---|---|
-| The run fails with "the keyring holds no credential to try for this model" | Nothing was added, or it was added to a keyring made from another template | Step 2 again, exactly as written. `diverge run agents get '{"agent":{"name":"<name>"}}'` shows the same id under `dependencies` and under `tools` when it is right |
+| The run fails with "the keyring holds no credential to try for this model" | Nothing was added, or it was added to a keyring made from another template | Step 2 again, exactly as written. It is right when `diverge run agents get '{"agent":{"name":"<name>"}}'` shows, under `dependencies`, the keyring template id you added to |
 | The same, with credentials in the keyring | Every token is out of usage for the model, and there is no API key | Wait for a token's usage to reset, or add another |
 | The first agent fails to start | The provider could not reach the npm registry | Let it, and send the message again |
 | Every run ends with an `authorization` notification | The token expired, or the key was revoked | Add a new one to the keyring |
