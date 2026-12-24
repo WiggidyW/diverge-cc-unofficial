@@ -66,22 +66,19 @@ diverge run agents edit '{"agent":{"name":"<that agent>"},"patch":[{"op":"add","
 
 ## Using it
 
-Call its tools through the agent you gave it to. That agent sees each
-of them as `cc-unofficial-keyring_<tool>`:
+Its tools are used by the agent you gave it to, which sees each as
+`cc-unofficial-keyring_<tool>`. To put in a subscription's token, or the
+API key, or both, send that agent the credential in a message and ask it
+to call `cc-unofficial-keyring_add_claude_code_oauth_token` or
+`cc-unofficial-keyring_set_anthropic_api_key` with it:
 
 ```bash
-A='{"agent":{"name":"<that agent>"}}'
-read -rsp 'token: ' T; echo
-diverge run agents connect call-tool --name cc-unofficial-keyring_add_claude_code_oauth_token --arguments "{\"claude_code_oauth_token\":\"$T\"}" "$A"; unset T
-read -rsp 'key: ' T; echo
-diverge run agents connect call-tool --name cc-unofficial-keyring_set_anthropic_api_key --arguments "{\"anthropic_api_key\":\"$T\"}" "$A"; unset T
-diverge run agents connect call-tool --name cc-unofficial-keyring_list_claude_code_oauth_tokens "$A"
-diverge run agents connect call-tool --name cc-unofficial-keyring_delete_claude_code_oauth_token --arguments '{"id":3}' "$A"
+diverge run agents message '{"agent":{"name":"<that agent>"},"type":"chat","watch":true,
+  "content":[{"type":"text","text":"Call cc-unofficial-keyring_add_claude_code_oauth_token with claude_code_oauth_token set to <the credential>."}]}'
 ```
 
-`read -s` takes the credential without showing it, and keeps it out of
-your shell's history. A credential typed on the command line itself
-stays there.
+The credential is then in that agent's messages and its log, and in your
+shell's history.
 
 | tool | what it does |
 |---|---|
@@ -130,7 +127,6 @@ before it failed.
 
 ## Who can use its tools
 
-- **You**, through an agent that has the keyring, as above.
 - **A Claude Code agent**, only where its template says
   `"keyring_manager": true`. It sees them as
   `cc-unofficial-keyring_add_claude_code_oauth_token` and so on.

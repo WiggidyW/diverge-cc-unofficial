@@ -370,18 +370,16 @@ diverge run tools templates create '{
 diverge run agents edit '{"agent":{"name":"<that agent>"},"patch":[{"op":"add","path":"/tools/<keyring template id>","value":{}}]}'
 ```
 
-Then add a subscription's token, or set the API key, or both, through
-that agent:
+Then have that agent put in a subscription's token, or the API key, or
+both: send it the credential and ask it to call
+`cc-unofficial-keyring_add_claude_code_oauth_token` or
+`cc-unofficial-keyring_set_anthropic_api_key` with it.
 
 ```bash
-A='{"agent":{"name":"<that agent>"}}'
-read -rsp 'token: ' T; echo
-diverge run agents connect call-tool --name cc-unofficial-keyring_add_claude_code_oauth_token \
-  --arguments "{\"claude_code_oauth_token\":\"$T\"}" "$A"; unset T
-read -rsp 'key: ' T; echo
-diverge run agents connect call-tool --name cc-unofficial-keyring_set_anthropic_api_key \
-  --arguments "{\"anthropic_api_key\":\"$T\"}" "$A"; unset T
+diverge run agents message '{"agent":{"name":"<that agent>"},"type":"chat","watch":true,
+  "content":[{"type":"text","text":"Call cc-unofficial-keyring_add_claude_code_oauth_token with claude_code_oauth_token set to <the credential>."}]}'
 ```
+
 
 - **Copy the keyring's template as it is**, with the same digest of
   this image you gave the agent. The agent finds its keyring by that
@@ -389,8 +387,8 @@ diverge run agents connect call-tool --name cc-unofficial-keyring_set_anthropic_
   in from.
 - **This is done once.** Every later agent of this image shares the
   same keyring, and needs no step 2.
-- **`read -s` keeps the credential off the screen and out of your
-  shell's history.** One typed on the command line itself stays there.
+- **The credential is then in that agent's messages and its log**, and
+  in your shell's history.
 
 The keyring's other tools, which list and delete what it holds, are on
 its own page.
