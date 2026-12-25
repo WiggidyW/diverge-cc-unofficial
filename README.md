@@ -36,8 +36,8 @@ takes nothing below this line but the table of digests.
 
 | image | where | version | digest |
 |---|---|---|---|
-| the keyring | [`registry.diverge.network/ronald/cc-unofficial-keyring`](https://diverge.network/registry/ronald/cc-unofficial-keyring) | 1.0.5 | `sha256:2c1803ada06fb3fc74786ff253c74a09ea20778c7d5d3a24105f55ad69cdea4e` |
-| the agent | [`registry.diverge.network/ronald/cc-unofficial-agent`](https://diverge.network/registry/ronald/cc-unofficial-agent) | 1.0.5 | `sha256:fe416c69fa38f65ea2baf0b18ef792b01fceb54648dd0285479ebc96f520d0c5` |
+| the keyring | [`registry.diverge.network/ronald/cc-unofficial-keyring`](https://diverge.network/registry/ronald/cc-unofficial-keyring) | 1.0.6 | `sha256:82be78361bf0eab65c15abaf873a78ec2a7ac1e79a5d6b91e8757dd84b3d3c57` |
+| the agent | [`registry.diverge.network/ronald/cc-unofficial-agent`](https://diverge.network/registry/ronald/cc-unofficial-agent) | 1.0.6 | `sha256:bd57d2762edb7b4bfccd3ac6e7817b25676dc6739008f9edf719c310deee2124` |
 
 Each image is built for `linux/amd64` and
 `linux/arm64`. Each image's document states its arguments in full,
