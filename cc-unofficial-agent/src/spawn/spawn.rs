@@ -164,10 +164,11 @@ async fn launch(
         // as root: without this it refuses
         // `--dangerously-skip-permissions` as root, and exits at once.
         .env("IS_SANDBOX", "1")
-        // A tool call takes as long as it takes: Claude Code gives up
-        // on one that has said nothing for five minutes, unless this
-        // is `0`, and on any past the second, in milliseconds, which
-        // is the most it takes: 24 days.
+        // A tool call takes as long as it takes. Left alone, Claude
+        // Code gives up on one after 60 seconds. The first is how long
+        // one may say nothing, where `0` is no limit; the second is
+        // how long one may take, in milliseconds, at the most it can
+        // be: 24 days.
         .env("CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT", "0")
         .env("MCP_TOOL_TIMEOUT", "2147483647")
         .stdin(Stdio::piped())
