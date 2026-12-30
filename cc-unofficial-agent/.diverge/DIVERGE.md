@@ -48,6 +48,7 @@
         ]
       }
     },
+    "additionalProperties": false,
     "required": [
       "model",
       "keyring",
@@ -128,13 +129,6 @@
               "null"
             ]
           },
-          "task_output": {
-            "description": "`TaskOutput`: reads the output of a background task, blocking\nor not.",
-            "type": [
-              "boolean",
-              "null"
-            ]
-          },
           "task_stop": {
             "description": "`TaskStop`: stops a background task by id.",
             "type": [
@@ -151,13 +145,6 @@
           },
           "workflow": {
             "description": "`Workflow`: runs a deterministic multi-agent orchestration\nscript.",
-            "type": [
-              "boolean",
-              "null"
-            ]
-          },
-          "todo_write": {
-            "description": "`TodoWrite`: the session's structured todo list.",
             "type": [
               "boolean",
               "null"
@@ -198,13 +185,6 @@
               "null"
             ]
           },
-          "repl": {
-            "description": "`REPL`: runs JavaScript with persistent state and top-level\nawait.",
-            "type": [
-              "boolean",
-              "null"
-            ]
-          },
           "web_fetch": {
             "description": "`WebFetch`: fetches a URL and runs a prompt over the content.\nNeeds outbound network from the container.",
             "type": [
@@ -232,15 +212,9 @@
               "boolean",
               "null"
             ]
-          },
-          "sleep": {
-            "description": "`Sleep`: waits.",
-            "type": [
-              "boolean",
-              "null"
-            ]
           }
-        }
+        },
+        "additionalProperties": false
       },
       "Effort": {
         "description": "How much effort the model should spend before answering.",
@@ -372,9 +346,9 @@ The built-in tools `tools` can switch on:
 
 ```
 bash  read  write  edit  notebook_edit  glob  grep  task  send_message
-list_agents  task_output  task_stop  monitor  workflow  todo_write
-task_create  task_get  task_update  task_list  report_findings  repl
-web_fetch  web_search  enter_worktree  exit_worktree  sleep
+list_agents  task_stop  monitor  workflow  task_create  task_get
+task_update  task_list  report_findings  web_fetch  web_search
+enter_worktree  exit_worktree
 ```
 
 For example `"tools": {"bash": true, "read": true, "edit": true}`.
@@ -436,10 +410,9 @@ gives a justification with it:
 |---|---|
 | `tools/api`, of the keyring it names | to get the credentials to sign in with, at the start of every run, and to report how the run on each ended |
 
-**With `bash`, `monitor` or `repl` on, the model can make requests
-too.** It runs commands in the agent's container with nothing held
-back, and a command can ask your civilization for whatever the
-`authorizer` allows:
+**With `bash` or `monitor` on, the model can make requests too.** It runs
+commands in the agent's container with nothing held back, and a command
+can ask your civilization for whatever the `authorizer` allows:
 
 - **An authorizer tool** of yours that allows `tools/api` on the
   keyring, and no more, is the safe choice.
@@ -484,6 +457,7 @@ The conversation, for as long as the agent exists.
 | The same, with credentials in the keyring | Every token is out of usage for the model, and there is no API key | Wait for a token's usage to reset, or add another |
 | The first agent fails to start, or with `use_install_cache` `false` any agent | The provider could not reach the npm registry | Let it, and send the message again |
 | The run fails with `"kind": "exited"` | Claude Code itself stopped before the run was over | Its `stderr` member is the end of what Claude Code said, which names the cause |
+| The agent does not start, and the error names an argument | An argument is missing, or is one the agent does not take | Give the three required ones, and check the others' names, and those in `tools` |
 | Every run ends with an `authorization` notification | The token expired, or the key was revoked | Add a new one to the keyring |
 
 Source: [github.com/WiggidyW/diverge-cc-unofficial](https://github.com/WiggidyW/diverge-cc-unofficial).

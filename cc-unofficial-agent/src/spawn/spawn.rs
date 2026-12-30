@@ -122,7 +122,7 @@ async fn launch(
     agent: &Agent,
     session_id: Option<&str>,
     credential: &Credential,
-) -> io::Result<(process::Child, process::ChildStdout, tokio::task::JoinHandle<String>)> {
+) -> io::Result<(process::Child, process::ChildStdout, stderr::Tail)> {
     let mut command = process::Command::new(crate::install::PROGRAM);
     command
         .arg("-p")
@@ -209,11 +209,6 @@ async fn launch(
     *writer = writer::Writer::Open(child_stdin);
     Ok((child, child_stdout, said))
 }
-
-/// How long a process whose stdout has ended is given to exit, and
-/// its stderr to be read to its end, before the run goes on without
-/// them.
-const EXIT: std::time::Duration = std::time::Duration::from_secs(5);
 
 /// The `--effort` value for an SDK tier, 1:1.
 /// The built-ins with no switch that are always on: the MCP
@@ -302,7 +297,7 @@ fn effort_flag(effort: Effort) -> &'static str {
 fn read(
     child_stdout: process::ChildStdout,
     child: process::Child,
-    said: tokio::task::JoinHandle<String>,
+    said: stderr::Tail,
     claim: Claim,
     messages: Vec<Message>,
     run: Run,
@@ -350,7 +345,17 @@ fn read(
             // How this process's reading ended.
             let mut switch: Option<Failure> = None;
             let mut ended = false;
-            while let Ok(Some(line)) = lines.next_line().await {
+            // Why its output could not be read on, where that is how.
+            let mut unread: Option<io::Error> = None;
+            loop {
+                let line = match lines.next_line().await {
+                    Ok(Some(line)) => line,
+                    Ok(None) => break,
+                    Err(error) => {
+                        unread = Some(error);
+                        break;
+                    }
+                };
                 let record = match serde_json::from_str::<
                     response::StdoutMessage,
                 >(&line)
@@ -517,16 +522,26 @@ fn read(
             for held in std::mem::take(&mut evidence.held) {
                 yield held;
             }
+            // Its output could not be read on: the run's death. The
+            // process may be running still, so it is not waited for: it
+            // is stopped below.
+            if let Some(error) = unread {
+                yield Err(error::Error::Read(error));
+                break 'run;
+            }
             // Its output ended with the run not over: where the process
             // exited unsuccessfully, that is the run's death, with the
-            // end of what it said on stderr.
-            if !ended && switch.is_none()
-                && let Ok(Ok(status)) = tokio::time::timeout(EXIT, child.wait()).await
-                && !status.success()
-            {
-                let said = tokio::time::timeout(EXIT, &mut said).await.ok().and_then(Result::ok).unwrap_or_default();
-                yield Err(error::Error::Exited { status: status.code(), said });
-                break 'run;
+            // end of what it said on stderr. Its stdin is closed first,
+            // so it has nothing left to wait for, and its exit is
+            // waited for, however long it is.
+            if !ended && switch.is_none() {
+                close().await;
+                if let Ok(status) = child.wait().await
+                    && !status.success()
+                {
+                    yield Err(error::Error::Exited { status: status.code(), said: said.said().await });
+                    break 'run;
+                }
             }
             let Some(_failure) = switch else {
                 // The run is over: Claude Code went idle, or its

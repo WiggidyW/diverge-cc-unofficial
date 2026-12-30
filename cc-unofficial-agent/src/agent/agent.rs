@@ -25,6 +25,7 @@ use super::{Effort, Tools};
 // agent's keyring, a tool the agent names: see
 // [`keyring`](crate::keyring).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema, Default)]
+#[serde(deny_unknown_fields)]
 pub struct Agent {
     /// The model to run.
     pub model: String,
@@ -74,6 +75,27 @@ mod tests {
         for id in ["", "my-keyring", &"a".repeat(63), &"a".repeat(65), &"A1".repeat(32), &"g".repeat(64)] {
             assert!(example(id).refused().is_some(), "{id}");
         }
-        assert!(serde_json::from_str::<Agent>(r#"{"model":"claude-opus-5-6","use_install_cache":true}"#).is_err());
+    }
+
+    #[test]
+    fn what_is_missing_or_unknown_is_refused() {
+        let whole = serde_json::json!({ "model": "claude-opus-5-6", "keyring": "a1".repeat(32), "use_install_cache": true, "tools": { "bash": true } });
+        let taken = |value: &serde_json::Value| serde_json::from_value::<Agent>(value.clone()).is_ok();
+        assert!(taken(&whole));
+        for member in ["model", "keyring", "use_install_cache"] {
+            let mut without = whole.clone();
+            without.as_object_mut().expect("an object").remove(member);
+            assert!(!taken(&without), "{member}");
+        }
+        for (member, value) in [
+            ("keyring_manager", serde_json::json!(true)),
+            ("efort", serde_json::json!("low")),
+            ("tools", serde_json::json!({ "bsh": true })),
+            ("tools", serde_json::json!({ "todo_write": true })),
+        ] {
+            let mut with = whole.clone();
+            with[member] = value;
+            assert!(!taken(&with), "{with}");
+        }
     }
 }

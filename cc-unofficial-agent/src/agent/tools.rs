@@ -37,7 +37,11 @@ use serde::{Deserialize, Serialize};
 // the run); `Artifact`, `Projects`, `ClaudeDesign`, `RemoteTrigger`,
 // `PushNotification`, `SendFeedback`, `ReadNotifications`,
 // `ShowOnboardingRolePicker` and `EndConversation` (claude.ai
-// account and host features). Nor for the legacy names the binary
+// account and host features). Nor for what Claude Code does not
+// switch on when named: `TaskOutput`, which is gone (a background
+// task's output is a file, read with `Read`), `TodoWrite`, which the
+// `Task…` tools replaced, `REPL`, which needs an experimental mode, and
+// `Sleep`. Nor for the legacy names the binary
 // still answers to (`MultiEdit`, `BashOutput`, `KillShell`): they
 // are the old spellings of switches here.
 //
@@ -47,6 +51,7 @@ use serde::{Deserialize, Serialize};
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema, Default,
 )]
+#[serde(deny_unknown_fields)]
 pub struct Tools {
     /// `Bash`: runs a command, with an optional timeout and
     /// optionally in the background.
@@ -84,10 +89,6 @@ pub struct Tools {
     /// `ListAgents`: lists addressable agents.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub list_agents: Option<bool>,
-    /// `TaskOutput`: reads the output of a background task, blocking
-    /// or not.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub task_output: Option<bool>,
     /// `TaskStop`: stops a background task by id.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub task_stop: Option<bool>,
@@ -99,9 +100,6 @@ pub struct Tools {
     /// script.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub workflow: Option<bool>,
-    /// `TodoWrite`: the session's structured todo list.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub todo_write: Option<bool>,
     /// `TaskCreate`: creates an entry on the session's task board.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub task_create: Option<bool>,
@@ -117,10 +115,6 @@ pub struct Tools {
     /// `ReportFindings`: reports code-review findings as a typed list.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub report_findings: Option<bool>,
-    /// `REPL`: runs JavaScript with persistent state and top-level
-    /// await.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub repl: Option<bool>,
     /// `WebFetch`: fetches a URL and runs a prompt over the content.
     /// Needs outbound network from the container.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -136,9 +130,6 @@ pub struct Tools {
     /// `ExitWorktree`: leaves the worktree, keeping or removing it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub exit_worktree: Option<bool>,
-    /// `Sleep`: waits.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub sleep: Option<bool>,
 }
 
 impl Tools {
@@ -157,22 +148,18 @@ impl Tools {
             (self.task, "Task"),
             (self.send_message, "SendMessage"),
             (self.list_agents, "ListAgents"),
-            (self.task_output, "TaskOutput"),
             (self.task_stop, "TaskStop"),
             (self.monitor, "Monitor"),
             (self.workflow, "Workflow"),
-            (self.todo_write, "TodoWrite"),
             (self.task_create, "TaskCreate"),
             (self.task_get, "TaskGet"),
             (self.task_update, "TaskUpdate"),
             (self.task_list, "TaskList"),
             (self.report_findings, "ReportFindings"),
-            (self.repl, "REPL"),
             (self.web_fetch, "WebFetch"),
             (self.web_search, "WebSearch"),
             (self.enter_worktree, "EnterWorktree"),
             (self.exit_worktree, "ExitWorktree"),
-            (self.sleep, "Sleep"),
         ]
         .into_iter()
         .filter_map(|(on, name)| on.unwrap_or(false).then_some(name))

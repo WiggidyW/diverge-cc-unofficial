@@ -34,6 +34,8 @@ pub enum Error {
     /// The next process could not be started, or the conversation's
     /// files could not be written for it.
     Spawn(std::io::Error),
+    /// What Claude Code said on its stdout could not be read.
+    Read(std::io::Error),
     /// Claude Code exited unsuccessfully before the run was over,
     /// with `status` its exit code where it had one, and `said` the
     /// end of what it wrote on stderr: see [`stderr`](super::stderr).
@@ -86,6 +88,7 @@ impl std::fmt::Display for Error {
             },
             Error::Continuation(error) => write!(f, "the conversation could not be read back: {error}"),
             Error::Spawn(error) => write!(f, "the next Claude Code process could not be started: {error}"),
+            Error::Read(error) => write!(f, "what Claude Code said could not be read: {error}"),
             Error::Exited { status, said } => {
                 match status {
                     Some(status) => write!(f, "Claude Code exited with status {status} before the run was over")?,
@@ -125,6 +128,10 @@ impl Error {
                 "kind": "spawn",
                 "error": self.to_string(),
             }),
+            Error::Read(_) => serde_json::json!({
+                "kind": "read",
+                "error": self.to_string(),
+            }),
             Error::Exited { status, said } => serde_json::json!({
                 "kind": "exited",
                 "status": status,
@@ -140,7 +147,7 @@ impl std::error::Error for Error {
         match self {
             Error::Parse(error) => Some(error),
             Error::Continuation(error) => Some(error),
-            Error::Spawn(error) => Some(error),
+            Error::Spawn(error) | Error::Read(error) => Some(error),
             Error::RateLimit(_) | Error::Auth(_) | Error::Result(_) | Error::Credential(_) | Error::Exited { .. } => {
                 None
             }
