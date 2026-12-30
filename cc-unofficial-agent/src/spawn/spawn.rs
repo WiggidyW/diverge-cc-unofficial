@@ -164,6 +164,12 @@ async fn launch(
         // as root: without this it refuses
         // `--dangerously-skip-permissions` as root, and exits at once.
         .env("IS_SANDBOX", "1")
+        // A tool call takes as long as it takes: Claude Code gives up
+        // on one that has said nothing for five minutes, unless this
+        // is `0`, and on any past the second, in milliseconds, which
+        // is the most it takes: 24 days.
+        .env("CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT", "0")
+        .env("MCP_TOOL_TIMEOUT", "2147483647")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         // Read to its end, its last words kept: see [`stderr`].
@@ -460,7 +466,7 @@ fn read(
                         // the run does not wait for it. See
                         // [`reported`].
                         let limited = failure == Failure::Usage;
-                        reports.push(tokio::spawn(keyring::report(keyring::Report {
+                        reports.push(tokio::spawn(keyring::report(run.agent.keyring.clone(), keyring::Report {
                             kind: run.credential.kind,
                             id: run.credential.id,
                             model: run.agent.model.clone(),
@@ -527,7 +533,7 @@ fn read(
                 // keyring so, with the usage it saw, for the next run
                 // to be ordered by.
                 if ended {
-                    reports.push(tokio::spawn(keyring::report(keyring::Report {
+                    reports.push(tokio::spawn(keyring::report(run.agent.keyring.clone(), keyring::Report {
                         kind: run.credential.kind,
                         id: run.credential.id,
                         model: run.agent.model.clone(),

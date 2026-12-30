@@ -4,9 +4,9 @@
 //! be, and every type here derives its JSON Schema so `--schema`
 //! can print it — [`schemars::schema_for!`] over [`Agent`] is the
 //! whole document, carried by the image's `/.diverge/DIVERGE.md`, the one
-//! place the proxy reads it from. No member names a tool: the agent
-//! declares its keyring and nothing else, and every other tool it is
-//! served is one its record lists on the civilization.
+//! place the proxy reads it from. One member names a tool:
+//! `keyring`, which the harness asks for credentials. The tools the
+//! model is served are the civilization's to decide.
 
 mod agent;
 mod effort;

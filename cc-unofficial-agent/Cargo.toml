@@ -1,6 +1,6 @@
 [package]
 name = "cc-unofficial-agent"
-version = "1.0.6"
+version = "1.0.7"
 edition.workspace = true
 authors.workspace = true
 description = "An unofficial agent container for Diverge that runs Claude Code"
@@ -48,7 +48,5 @@ tokio = { version = "1.54.1", default-features = false, features = [
     "sync",
     "time",
 ] }
-# What a subscription token's usage is kept under.
-sha2 = "0.11.1"
 # The enqueue correlation keys the replay echoes carry back.
 uuid = { version = "1.29.3", features = ["v4"] }

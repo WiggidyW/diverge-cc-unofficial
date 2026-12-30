@@ -17,22 +17,21 @@ use super::{Effort, Tools};
 // exact set of built-ins the model is given, every switch stated,
 // passed to Claude Code as `--tools`. The tools of the other kind,
 // the tool containers the civilization serves it, are no argument: they
-// are the ones the agent's record lists.
+// are the ones the agent has there.
 //
 // # Credentials
 //
 // None is an argument. What Claude Code signs in with is in the
-// agent's keyring, a tool every agent of this image declares and
-// shares: see [`keyring`](crate::keyring).
+// agent's keyring, a tool the agent names: see
+// [`keyring`](crate::keyring).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema, Default)]
 pub struct Agent {
     /// The model to run.
     pub model: String,
-    /// Whether the agent itself may change the credentials it signs
-    /// in with: set the API key, and list, add and delete OAuth
-    /// tokens. With `false` it signs in from its keyring and cannot
-    /// change what is in it.
-    pub keyring_manager: bool,
+    /// The keyring the agent signs in from, by its tool template's
+    /// id.
+    #[schemars(length(equal = 64), pattern(r"^[0-9a-f]{64}$"))]
+    pub keyring: String,
     /// Whether Claude Code's install is kept in the database, for every
     /// agent of this image to unpack: with `true`, the first container to
     /// start installs Claude Code from npm and keeps it, and the others
@@ -52,4 +51,29 @@ pub struct Agent {
     /// with `thinking` on.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub effort: Option<Effort>,
+}
+
+impl Agent {
+    /// What is wrong with the agent as it is written, or `None` where
+    /// nothing is.
+    pub fn refused(&self) -> Option<String> {
+        let id = &self.keyring;
+        let written = id.len() == 64 && id.bytes().all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte));
+        (!written).then(|| format!("`keyring` is a tool template's id, 64 lowercase hexadecimal characters, and {id:?} is not"))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_keyring_is_required_and_named_by_its_template_id() {
+        let example = |keyring: &str| Agent { model: "claude-opus-5-6".to_owned(), keyring: keyring.to_owned(), ..Agent::default() };
+        assert_eq!(example(&"a1".repeat(32)).refused(), None);
+        for id in ["", "my-keyring", &"a".repeat(63), &"a".repeat(65), &"A1".repeat(32), &"g".repeat(64)] {
+            assert!(example(id).refused().is_some(), "{id}");
+        }
+        assert!(serde_json::from_str::<Agent>(r#"{"model":"claude-opus-5-6","use_install_cache":true}"#).is_err());
+    }
 }

@@ -29,9 +29,8 @@
 # Claude Code keyring (unofficial)
 
 Holds what the **Claude Code agents** sign in with: one Anthropic API
-key, and any number of Claude Code OAuth tokens. Every agent of one
-Claude Code agent image shares one keyring, and each run signs in from
-it.
+key, and any number of Claude Code OAuth tokens. Any number of agents
+share one keyring, and each run signs in from it.
 
 This image is not made, endorsed or supported by Anthropic.
 
@@ -40,45 +39,37 @@ Claude subscription.
 
 ## Setting it up
 
-Make the keyring for your Claude Code agent image, and give it to the
-agent you will keep it through: one that may use its tools (see "Who
-can use its tools"), such as a Citizen.
+Make a tool template, and attach it to the agent you will keep the
+credentials through, such as a Citizen:
 
-```bash
-diverge run tools templates create '{
-  "image": {"digest": "sha256:<the keyring digest the agent's page names>",
+```json
+{
+  "image": {"digest": "sha256:<this image's digest>",
             "references": [{"registry": "registry.diverge.network", "name": "ronald/cc-unofficial-keyring"}]},
   "extra_memory": 0,
   "extra_disk": 0,
-  "arguments": {"cc_agent_digest": "sha256:<the Claude Code agent image's digest>"}
-}'
-# {"created":"<keyring template id>"}
-diverge run agents edit '{"agent":{"name":"<that agent>"},"patch":[{"op":"add","path":"/tools/<keyring template id>","value":{}}]}'
+  "arguments": {"cc_agent_digest": "sha256:<the Claude Code agent image's digest>"},
+  "authorizer": "none"
+}
 ```
 
 - **`cc_agent_digest`** is the digest of the Claude Code agent image
   your agents are made from. It is the keyring's one argument.
-- **Copy the template as it is, and add nothing.** The agents find
-  their keyring by this template: one that differs is another keyring,
-  which no agent signs in from.
-- **Once is enough.** Every agent of that image signs in from it, and
-  each of them has it already: the agent's image declares it.
+- **`authorizer`** is `"none"`: the keyring asks the civilization for
+  nothing.
+- **Each Claude Code agent names this template's id**, as its `keyring`
+  argument. It does not need the keyring as a tool.
+- **Another template is another keyring**, which starts empty, whatever
+  differs in it.
 
 ## Using it
 
-Its tools are used by the agent you gave it to, which sees each as
-`cc-unofficial-keyring_<tool>`. To put in a subscription's token, or the
-API key, or both, send that agent the credential in a message and ask it
-to call `cc-unofficial-keyring_add_claude_code_oauth_token` or
-`cc-unofficial-keyring_set_anthropic_api_key` with it:
-
-```bash
-diverge run agents message '{"agent":{"name":"<that agent>"},"type":"chat","watch":true,
-  "content":[{"type":"text","text":"Call cc-unofficial-keyring_add_claude_code_oauth_token with claude_code_oauth_token set to <the credential>."}]}'
-```
-
-The credential is then in that agent's messages and its log, and in your
-shell's history.
+An agent that has it sees each tool as `cc-unofficial-keyring_<tool>`.
+To put in a subscription's token, or the API key, or both, send that
+agent the credential in a message and ask it to call
+`cc-unofficial-keyring_add_claude_code_oauth_token` or
+`cc-unofficial-keyring_set_anthropic_api_key` with it. The credential is
+then in that agent's messages and its log.
 
 | tool | what it does |
 |---|---|
@@ -125,24 +116,16 @@ read further back, give the `index` of the oldest you have as
 A failure also has `partial`: `true` if the run had gone some way
 before it failed.
 
-## Who can use its tools
+## Who can use it
 
-- **A Claude Code agent**, only where its template says
-  `"keyring_manager": true`. It sees them as
-  `cc-unofficial-keyring_add_claude_code_oauth_token` and so on.
-  Otherwise it signs in from the keyring and cannot change it.
-- **Any other agent you give the keyring to**, with the same
-  `agents edit` as above. Give it only to an agent you would trust
-  with the credentials' upkeep.
-
-## What it is allowed to do
-
-It asks to read the templates, arguments included, of the agents that
-have it. It reads one thing there: a Claude Code agent's
-`keyring_manager`.
-
-It has an API, which the Claude Code agents use by themselves to sign
-in. There is nothing in it for you to call.
+- **Its tools: every agent that has it**, by attachment or by its
+  template. A Claude Code agent that has it can change the credentials
+  it signs in with; one that only names it cannot. Give it only to
+  agents you would trust with the credentials' upkeep.
+- **The credentials themselves: agents of the Claude Code agent image
+  you named**, and nobody else. They fetch them to sign in, by its API.
+  There is nothing in it for you to call. Any agent made from that image
+  can, once its `authorizer` allows it.
 
 ## What it keeps
 
@@ -150,8 +133,8 @@ The credentials, and the record of the runs made on each, until the
 keyring's template is deleted.
 
 A keyring belongs to one digest of the Claude Code agent image. Agents
-made from another digest, a new release among them, have another
-keyring, which starts empty.
+made from another digest, a new release among them, need another
+keyring.
 
 Source: [github.com/WiggidyW/diverge-cc-unofficial](https://github.com/WiggidyW/diverge-cc-unofficial),
 in the folder [`cc-unofficial-keyring`](https://github.com/WiggidyW/diverge-cc-unofficial/tree/main/cc-unofficial-keyring).

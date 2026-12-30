@@ -74,7 +74,6 @@ use axum::response::sse::{Event, Sse};
 use diverge_sdk::container_proxy::inside::Client;
 use diverge_sdk::container_proxy::inside::agent::enqueue;
 use diverge_sdk::container_proxy::inside::register;
-use diverge_sdk::container_proxy::inside::register::response::Response;
 use diverge_sdk::container_proxy::inside::agent::run;
 use diverge_sdk::provider::endpoints::containers::agents::run::server::response::{
     AgenticLoopChunk, NotificationChunk,
@@ -318,7 +317,7 @@ async fn run(
     // The credentials, in the order this run tries them: the
     // keyring's to say, asked now, and again at the start of every
     // run.
-    let order = match keyring::credentials(&agent.model).await {
+    let order = match keyring::credentials(&agent.keyring, &agent.model).await {
         Ok(order) => order,
         Err(error) => {
             return Err((
@@ -425,33 +424,19 @@ async fn run(
 ///
 /// A value this image will not take is `400`; an agent already
 /// registered is `409`, whatever the second carries — the agent
-/// never changes. `200`, with the tools the agent depends on passed
-/// back, is the agent held. It answers at once: putting Claude Code
+/// never changes. `204` is the agent held. It answers at once: putting Claude Code
 /// in place starts here and goes on behind the answer, and the first
 /// run waits for it.
-async fn register(State(client): State<Arc<Client>>, Json(request): Json<register::request::Request>) -> Result<(StatusCode, Json<Response>), Refusal> {
-    let agent: Agent = match serde_json::from_value(request.arguments) {
+async fn register(State(client): State<Arc<Client>>, Json(request): Json<register::request::Request>) -> Result<StatusCode, Refusal> {
+    let agent = serde_json::from_value::<Agent>(request.arguments).map_err(|error| error.to_string());
+    let agent = match agent.and_then(|agent| agent.refused().map_or(Ok(agent), Err)) {
         Ok(agent) => agent,
         Err(error) => {
             return Err((
                 StatusCode::BAD_REQUEST,
                 Json(serde_json::json!({
                     "kind": "agent",
-                    "error": error.to_string(),
-                })),
-            ));
-        }
-    };
-    // The agent's keyring, and nothing else: every other tool it has
-    // is one its record lists.
-    let keyring = match keyring::declare(&request.image) {
-        Ok(keyring) => keyring,
-        Err(error) => {
-            return Err((
-                StatusCode::INTERNAL_SERVER_ERROR,
-                Json(serde_json::json!({
-                    "kind": "keyring",
-                    "error": error.to_string(),
+                    "error": error,
                 })),
             ));
         }
@@ -462,7 +447,7 @@ async fn register(State(client): State<Arc<Client>>, Json(request): Json<registe
             tokio::spawn(async move {
                 let _ = install::prepared(&client).await;
             });
-            Ok((StatusCode::OK, Json(Response { dependencies: vec![keyring], permissions: keyring::permissions() })))
+            Ok(StatusCode::NO_CONTENT)
         }
         Err(_) => Err((
             StatusCode::CONFLICT,
@@ -623,4 +608,22 @@ fn notification(message: Value, is_fatal: bool) -> AgenticLoopChunk {
         message,
         meta: None,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use diverge_sdk::shared::containers::info::Document;
+
+    use super::*;
+
+    /// The image's `.diverge/DIVERGE.md` is one Diverge accepts, and
+    /// its `schema` is what `--schema` prints.
+    #[test]
+    fn the_document_agrees_with_the_program() {
+        let document = Document::parse(include_str!("../.diverge/DIVERGE.md"), false).expect("the document is valid");
+        let document = serde_json::to_value(&document).expect("the document is JSON");
+        assert_eq!(document["type"], "agent");
+        assert_eq!(document["name"], "cc-unofficial-agent");
+        assert_eq!(document["schema"], serde_json::to_value(schemars::schema_for!(Agent)).expect("the schema is JSON"));
+    }
 }

@@ -16,13 +16,13 @@ use it:
 | image | what it is |
 |---|---|
 | [`cc-unofficial-agent`](cc-unofficial-agent/.diverge/DIVERGE.md) | The agent. You give it a model and say which of Claude Code's built-in tools are on. It takes chat, with text and images. |
-| [`cc-unofficial-keyring`](cc-unofficial-keyring/.diverge/DIVERGE.md) | The agent's keyring: the tool that holds what Claude Code signs in with, one Anthropic API key and any number of Claude Code OAuth tokens. Every agent of the image shares one. |
+| [`cc-unofficial-keyring`](cc-unofficial-keyring/.diverge/DIVERGE.md) | The agent's keyring: the tool that holds what Claude Code signs in with, one Anthropic API key and any number of Claude Code OAuth tokens. Any number of agents share one. |
 
 What to know first:
 
 - **No credential is an argument.** You put a subscription's token, or
-  an API key, in the keyring once, and every agent of the image signs
-  in from it.
+  an API key, in the keyring once, and every agent that names the
+  keyring signs in from it.
 - **Several subscriptions are spread over.** Each run starts on the
   token with the most usage left, and moves to the next when one runs
   out, the API key last.
@@ -63,12 +63,7 @@ Each image has a workflow, run by hand: on GitHub, **Actions**, then
 **release keyring** or **release agent**, then **Run workflow**.
 
 - **The version** is the `version` in the image's own `Cargo.toml`.
-- **The keyring first, then the agent.** The agent names its keyring
-  by digest: release the keyring, read its digest from the run's
-  summary, set `KEYRING_DIGEST` in
-  `cc-unofficial-agent/src/keyring.rs`, commit, and release the agent.
-  Then put the same digest in the keyring template the agent's own
-  `DIVERGE.md` shows.
+- **In any order.** Neither image names the other.
 - **It signs in with no secret:** each registry repository lists this
   GitHub repository as a publisher.
 - **The version of Diverge it is built for** is the version of the
