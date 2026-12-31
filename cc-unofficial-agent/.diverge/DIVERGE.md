@@ -287,11 +287,12 @@ Code's own terms apply to you.
 
 The agent signs in from a keyring: a tool of
 [`cc-unofficial-keyring`](https://diverge.network/registry/ronald/cc-unofficial-keyring).
-Make a tool template:
+Make a tool template. This is version 1.0.7 of the keyring, released with
+this agent:
 
 ```json
 {
-  "image": {"digest": "sha256:<the keyring image's digest>",
+  "image": {"digest": "sha256:43336c1ec05d470492e558940ecb1e742d1680c0c230a33a01048704732de101",
             "references": [{"registry": "registry.diverge.network", "name": "ronald/cc-unofficial-keyring"}]},
   "extra_memory": 0,
   "extra_disk": 0,
